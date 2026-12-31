@@ -163,6 +163,7 @@ internal sealed partial class StagePort:IDisposable
             var style=bridge.Display;
             bool urgent=frame.Notice.Length!=0 || frame.Intent==Intent.End &&
                 (!frame.Hit.Complete||frame.Hit.Level==Danger.Lethal);
+            urgent|=frame.SelfHitPreview || frame.Guarded || frame.Hit.Level==Danger.Lethal;
             // Reading a card or a tooltip only quiets the nearby marker.
             // Keep the pinned recommendation and its layout reservation intact.
             showRail=urgent || !style.HintsOnly;

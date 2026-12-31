@@ -14,7 +14,7 @@ internal sealed partial class View
     // A temporary shop rail must never overwrite the user's resized panel.
     float preferredWidth=368,railWidth;
     bool rail=>railWidth>0 && b.Shop!=null && !settingsOpen && !strip;
-    float W { get=>nativeSettings?(page==Page.Expedition?636:page==Page.Study?612:page is Page.Suite or Page.Monitor?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
+    float W { get=>nativeSettings?(page==Page.Expedition?636:page==Page.Study?612:page is Page.Suite or Page.Monitor or Page.Versions?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
     bool nativeLayout=true;
     bool nativeSettings=>b.FusionActive&&settingsOpen&&page!=Page.Hub;
     static readonly Color White=new("F1FBFF"), Muted=new("A5C0CF"), Edge=new("315361");
@@ -94,6 +94,7 @@ internal sealed partial class View
     void MoveTo(Vector2 screen)=>Surface.Position=Snap(origin+screen-start);
     public void Refresh(ulong now)
     {
+        releaseFeed.Poll();
         t=now*.001f;
         if(!moving && !sliding && !resizing && down<0) inBattle=b.InCombat;
         bool native=nativeLayout&&b.Solo&&!fusionFailed;
@@ -160,6 +161,9 @@ internal sealed partial class View
             {
                 if (k.Pressed && (k.ButtonIndex==MouseButton.WheelUp || k.ButtonIndex==MouseButton.WheelDown))
                 {
+                    if(page==Page.Suite && MeterWheel(k.ButtonIndex==MouseButton.WheelUp?1:-1)){
+                        Surface.AcceptEvent();return;
+                    }
                     if(!nativeSettings && !resizing && !moving && !sliding)
                         Zoom((k.ButtonIndex==MouseButton.WheelUp?1:-1)*(k.CtrlPressed?.01f:.05f));
                 }
@@ -168,7 +172,8 @@ internal sealed partial class View
                     if(k.Pressed)
                     {
                         down=k.DoubleClick && page==Page.Suite?-1:hit;
-                        if(edge!=Vector2.Zero) BeginResize(edge,m.GlobalPosition);
+                        if(down==201 && page==Page.Suite)BeginMeterDrag(mouse);
+                        else if(edge!=Vector2.Zero) BeginResize(edge,m.GlobalPosition);
                         else if(hit==5){sliding=true;SetSpeed(mouse.X);}
                         else if(hit is 6 or 8)pressedAction=k.DoubleClick?null:shownAction;
                         else if(!nativeSettings && hit<0 && mouse.Y<Head && k.DoubleClick)ResetLayout();
@@ -180,7 +185,8 @@ internal sealed partial class View
                     }
                     else
                     {
-                        if(down==102&&page==Page.Appearance)
+                        if(down==201 && page==Page.Suite)DragMeter(mouse,true);
+                        else if(down==102&&page==Page.Appearance)
                         {
                             PlaceRail(mouse);Save();
                         }
@@ -213,7 +219,8 @@ internal sealed partial class View
             }
             else if(e is InputEventMouseMotion)
             {
-                if(down==102&&page==Page.Appearance)PlaceRail(mouse);
+                if(down==201 && page==Page.Suite)DragMeter(mouse,false);
+                else if(down==102&&page==Page.Appearance)PlaceRail(mouse);
                 else if(resizing)ResizeTo(m.GlobalPosition);
                 else if(moving)
                     MoveTo(m.GlobalPosition);
@@ -305,6 +312,7 @@ internal sealed partial class View
         Vector2[] Outline(float k)=>new Vector2[]{new(k,k),new(W-21,k),new(W-k,21),
             new(W-k,height-k),new(17,height-k),new(k,height-17)};
         float alpha=b.Native.Modulate.A/Math.Max(.001f,Math.Min(1,b.Native.Modulate.A*1.25f));
+        alpha=PanelAlpha(alpha);
         for(int i=0;i<facets.Length;i++)facets[i].A=alpha;
         var outer=Outline(.8f);
         Surface.DrawPolygon(outer,facets);

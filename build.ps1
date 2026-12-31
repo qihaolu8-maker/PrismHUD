@@ -20,7 +20,7 @@ $manifest=Get-Content -LiteralPath "$src\PrismHUD.json" -Raw | ConvertFrom-Json
 if($manifest.id -ne 'PrismHUD' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid manifest'}
 $names='mscorlib','netstandard','System.Private.CoreLib','System.Runtime','System.Collections','System.Linq','System.Console','System.Runtime.Extensions','System.IO.FileSystem','System.Text.RegularExpressions','System.Threading.Tasks','System.Text.Json','System.Memory','System.Threading','System.ObjectModel','System.Collections.Concurrent','System.Runtime.InteropServices','System.Collections.Immutable','System.Threading.Thread','System.Numerics.Vectors','System.Runtime.Numerics','GodotSharp','sts2'
 $names+='0Harmony','System.Reflection.Emit.ILGeneration','System.Reflection.Emit.Lightweight','System.Reflection.Primitives'
-$names+='System.Security.Cryptography','System.Diagnostics.Process','System.Diagnostics.TraceSource','System.ComponentModel.Primitives','System.ComponentModel.TypeConverter','System.Threading.Tasks.Extensions'
+$names+='System.Security.Cryptography','System.Diagnostics.Process','System.Diagnostics.TraceSource','System.ComponentModel.Primitives','System.ComponentModel.TypeConverter','System.Threading.Tasks.Extensions','System.Net.Http','System.Private.Uri','System.Net.Primitives'
 $refs=[Microsoft.CodeAnalysis.MetadataReference[]]@(
     foreach($name in $names){[Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile("$lib\$name.dll")}
     [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($adapter)

@@ -11,7 +11,7 @@ namespace PrismHUD;
 // listener, invisible input shield, or writes to another mod's settings.
 internal sealed class DamageCounter : IDisposable
 {
-    static readonly V Compact=new(258,102),Detailed=new(258,176);
+    static readonly V Compact=new(258,MeterTrack.Compact),Detailed=new(258,MeterTrack.Detailed);
     readonly List<SlotBox> obstacles=new();
     V logicalSize;
     readonly Control panel=new(){Name="PrismDamageCounter",Visible=false,
@@ -35,23 +35,29 @@ internal sealed class DamageCounter : IDisposable
 
     internal void Hide(){if(GodotObject.IsInstanceValid(panel))panel.Hide();}
 
-    internal void Present(DamageSummary value,bool right,bool details,Control classic)
+    internal void Present(DamageSummary value,bool right,bool details,Control classic,MeterLayout layout)
     {
         if(disabled)return;
         V area=panel.GetViewportRect().Size;
         if(area.X<480 || area.Y<270){Hide();return;}
         data=value;
         float z=Fusion.Layout.Scale(area);
-        scale=Math.Clamp(z,.7f,1.6f);
-        float margin=22*scale;
-        float w=Compact.X*scale;
-        float Top(float x)=>z*Math.Max(161,WinDock.RelicBottom(area,z,84,x+w/2,w/2)+9);
-        float leftY=Top(margin),rightY=Top(area.X-margin-w);
         obstacles.Clear();
         void Avoid(R r)=>obstacles.Add(new(r.Position.X,r.Position.Y,r.Size.X,r.Size.Y));
         foreach(var r in owner.Windows)Avoid(r);
         if(classic?.Visible==true)Avoid((classic.GetGlobalTransformWithCanvas()*new R(V.Zero,classic.Size)).Grow(6));
-        SlotBox? Place()=>CounterPlacement.Find(area.X,area.Y,w,logicalSize.Y*scale,margin,leftY,rightY,right,obstacles);
+        SlotBox? Place(){
+            var track=MeterTrack.Create(area.X,area.Y,z,layout.Zoom,logicalSize==Detailed);
+            scale=track.Scale;
+            if(!track.Fits)return null;
+            float Top(float x)=>z*Math.Max(161,WinDock.RelicBottom(area,z,84,x+track.Width/2,track.Width/2)+9);
+            if(layout.Placed){
+                var wish=track.Desired(layout,right);
+                if(track.InColumn(wish,Top(wish.X),obstacles) is { } pinned)return pinned;
+            }
+            return CounterPlacement.Find(area.X,area.Y,track.Width,track.Height,track.Left,
+                Top(track.Left),Top(track.Right),right,obstacles);
+        }
         logicalSize=details?Detailed:Compact;
         var slot=Place();
         if(slot==null && details){
@@ -69,7 +75,7 @@ internal sealed class DamageCounter : IDisposable
         try{
             ink.Begin(V.Zero,scale);
             var theme=owner.Display.Colors;
-            ink.Cut(new R(V.Zero,logicalSize),"071723F5",theme.Edge,8,1.3f);
+            ink.Cut(new R(V.Zero,logicalSize),owner.Display.MeterFill,theme.Edge,8,1.3f);
             ink.L(12,1,72,1,theme.Key,2);
             for(int i=0;i<3;i++)ink.L(14+i*5,25,14+i*5,20-4*i,theme.Key,3);
             ink.T("本场输出",34,19,94,15,"F1FBFF",Typeface.Bold,-1);

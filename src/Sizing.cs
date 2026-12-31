@@ -20,6 +20,7 @@ internal sealed partial class View
 
     void CancelDrag()
     {
+        CancelMeterDrag();
         restart.Cancel();
         suiteAt=0;
         CancelModalInput();

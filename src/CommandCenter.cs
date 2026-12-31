@@ -6,7 +6,7 @@ namespace PrismHUD;
 
 internal sealed partial class View
 {
-    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition }
+    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition,Versions }
     Page page;
     readonly Dictionary<int,Rect2> areas=new();
     readonly Dictionary<int,string> hints=new();
@@ -40,7 +40,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition=>814,Page.Monitor=>816,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition or Page.Appearance=>814,Page.Monitor=>816,Page.Versions=>676,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -86,6 +86,7 @@ internal sealed partial class View
         counterMode=(CounterMode)Math.Clamp(Int("display","counter_mode",0),0,2);
         counterRight=Flag("counter_right",false);
         counterDetails=Flag("counter_details",false);
+        LoadMeterLayout();
         b.TopWin=Flag("top_win",true);
         snap=Flag("snap",true);
         autoStrip=Flag("auto_strip",false);
@@ -121,6 +122,7 @@ internal sealed partial class View
         prefs.SetValue("display","counter_mode",(int)counterMode);
         prefs.SetValue("display","counter_right",counterRight);
         prefs.SetValue("display","counter_details",counterDetails);
+        SaveMeterLayout();
         prefs.SetValue("display","top_win",b.TopWin);
         prefs.SetValue("display","snap",snap);
         prefs.SetValue("display","auto_strip",autoStrip);
@@ -131,6 +133,7 @@ internal sealed partial class View
 
     internal void Suspend()
     {
+        CloseMeterEditor();
         counter.Hide();
         totals.Reset();
         cachedDamage=default;
@@ -151,6 +154,7 @@ internal sealed partial class View
 
     void ShowPage(Page target)
     {
+        if(page==Page.Suite && target!=Page.Suite)CloseMeterEditor();
         if(target==Page.Expedition && page!=target)operationsTab=-1;
         if(page==Page.Suite || target==Page.Suite){
             restart.Cancel();suiteAt=0;
@@ -180,12 +184,14 @@ internal sealed partial class View
 
     void Activate(int id)
     {
+        if(id==250 && page==Page.Monitor){ShowPage(Page.Versions);return;}
+        if(page==Page.Versions && id is 2 or 13 or >=251 and <=253){ReleasePress(id);return;}
         if(id==162){ShowPage(Page.Expedition);return;}
         if(page==Page.Expedition && id>=163){OperationPress(id);return;}
         if(id==148){ShowPage(Page.Suite);return;}
-        if(page==Page.Suite && id is >=149 and <=158){SuitePress(id);return;}
+        if(page==Page.Suite && id is >=149 and <=158 or >=200 and <=219){SuitePress(id);return;}
         if(id==118){EnterField();return;}
-        if(page==Page.Study && id is >=120 and <=139 or >=159 and <=161){FieldPress(id);return;}
+        if(page==Page.Study && id is >=120 and <=139 or >=159 and <=161 or >=220 and <=229){FieldPress(id);return;}
         if(page==Page.Deck && id is >=110 and <=115){
             if(id<=112){buildTab=id-110;offerPage=0;}
             else if(id==113){buildHints=!buildHints;Save();}
@@ -194,7 +200,7 @@ internal sealed partial class View
         }
         if(page==Page.Appearance&&id is 2 or 13){ShowPage(Page.Display);return;}
         if(page==Page.Display&&id==92){ShowPage(Page.Appearance);return;}
-        if(page==Page.Appearance&&id is >=93 and <=108 or 116 or 117){ChangeAppearance(id);return;}
+        if(page==Page.Appearance&&id is >=93 and <=108 or 116 or 117 or >=230 and <=239){ChangeAppearance(id);return;}
         if(id is 70 or 71){ChangeLayout(id==70);return;}
         if(nativeSettings&&(id is 2 or 13 || id==3&&page==Page.Drive || id==4&&page==Page.Monitor))
         {HandleDesk(2);return;}
@@ -279,16 +285,17 @@ internal sealed partial class View
         float tabWidth=(W-56)/5;
         for(int i=0;i<Pages.Length;i++)
             Chip(i switch {3=>14,4=>162,_=>i+10},new Rect2(16+i*(tabWidth+6),61,tabWidth,35),Pages[i],
-                i==4?page==Page.Expedition:(int)page==i+1||page==Page.Appearance&&i==1);
+                i==4?page==Page.Expedition:(int)page==i+1||page==Page.Appearance&&i==1||page==Page.Versions&&i==2);
         if(page==Page.Drive)DrivePage();
         if(page==Page.Display)DisplayPage();
         if(page==Page.Appearance)AppearancePage();
         if(page==Page.Monitor)MonitorPage();
+        if(page==Page.Versions)VersionsPage();
         if(page==Page.Deck)DeckPage();
         if(page==Page.Study)FieldPage();
         if(page==Page.Suite)DrawSuite();
         if(page==Page.Expedition)DrawOperations();
-        Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":nativeSettings?"返回战术中枢":"返回分析   ·   接管需手动开启",true);
+        Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":page==Page.Versions?"返回运行监控":nativeSettings?"返回战术中枢":"返回分析   ·   接管需手动开启",true);
     }
 
     void DrawToolbar()
@@ -452,8 +459,11 @@ internal sealed partial class View
         Item(4,"当前界面",b.Guide!=null?"遗物规则 · 手动":b.Manual.Length>0?"需手动核验":b.Shop!=null?"极速商店 · 手动":AdvisorCompat.IsBoss?"Boss 宝箱 · 已校验":"常规界面",
             b.Manual.Length>0?Amber:White);
         Item(5,"本局记录",$"未知遗物 {s.UnknownCount} 次   ·   选择一致 "+(s.Compared>0?$"{s.Agreed} / {s.Compared}":"待记录"),White);
-        Chip(80,new Rect2(17,365,W-34,36),"本地模型核验   ·   "+s.ModelStatus,
+        float toolsWidth=Math.Min(177,(W-41)*.41f);
+        Chip(80,new Rect2(17,365,W-41-toolsWidth,36),(W<460?"模型 · ":"本地模型核验  ·  ")+s.ModelStatus,
             !s.Checking,"仅校验本机六份 SpireNet 权重，不下载或改写文件",s.BadModels?Red:null);
+        Chip(250,new Rect2(W-17-toolsWidth,365,toolsWidth,36),releaseFeed.State==ReleaseState.Newer?"发现新版":"版本与回退",true,
+            "手动检查 GitHub 正式版本，查看离线回退说明。");
         Text("模组联动",18,429,112,16,White,heavy);
         Text("已识别的快捷键",152,429,W-174,14,Muted,sans,HorizontalAlignment.Right);
         float split=W*.41f;

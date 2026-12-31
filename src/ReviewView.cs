@@ -8,16 +8,77 @@ internal sealed partial class View
 {
     int reviewPage;
     bool showPicks,highlights,showVictory;
+    bool showReport,showLoss;
+    void ReportPress(int id){
+        if(id==220){showReport=true;showLoss=false;showPicks=showVictory=highlights=false;reviewPage=0;}
+        else if(id==221 && showReport)showLoss=!showLoss;
+        Surface.QueueRedraw();
+    }
+
+    void ReportPage()
+    {
+        var report=showLoss?b.LastLoss:RunReport.Read(b.Book.Floors,b.Book.Picks);
+        Text(showLoss?"本次会话 · 最近失利":"本局 · 已结算楼层",18,221,W-153,17,showLoss?Red:Mint,heavy);
+        Text(showLoss?"仅已核实结算":"不含未结算楼层",W-130,221,111,14,Muted,sans,HorizontalAlignment.Right);
+        if(report==null){
+            FieldEmpty(showLoss?"未捕获已确认的失利":"等待已结算的楼层",
+                showLoss?"放弃、重开和未观察到的结算不计入":"不把进行中的战斗当作战败");
+            return;
+        }
+        var last=report.Last;
+        float tile=(W-44)/3;
+        void Metric(int i,string title,string value,Color ink){
+            float x=16+i*(tile+6);
+            Box(new R(x,251,tile,64),new("0B1D2B"),Edge,5);
+            Text(title,x+3,268,tile-6,14,Muted,sans,HorizontalAlignment.Center);
+            Text(value,x+3,294,tile-6,21,ink,heavy,HorizontalAlignment.Center);
+        }
+        Metric(0,"战斗层受伤",report.FightDamage.ToString(),Red);
+        Metric(1,"其他层受伤",report.OtherDamage.ToString(),Amber);
+        Metric(2,"累计恢复",report.Recovered.ToString(),Mint);
+        Box(new R(16,327,W-32,108),new("0A1F2C"),Edge,6);
+        Rect(16,338,3,86,showLoss?Red:Mint);
+        Text($"第 {last.Floor} 层  ·  {last.Kind}"+(showLoss?"  /  失利":"  /  最近结算"),29,348,W-149,16,White,heavy);
+        Text($"生命 {last.HP}/{last.MaxHP}",W-117,348,88,14,showLoss?Red:Mint,heavy,HorizontalAlignment.Right);
+        Text($"本层受伤 {last.Hurt}   ·   用药 {last.Potions} 次   ·   结束持有 {last.Gold} 金",29,374,W-58,15,White);
+        string peak=report.Peak is { } at?$"战损峰值  ·  第 {at.Floor} 层 {at.Kind}  /  受伤 {at.Hurt}":
+            report.Fights>0?"已结算的战斗层无受伤记录":"没有已结算的战斗层";
+        Text(peak,29,398,W-58,15,Amber,heavy);
+        Text($"{report.Floors} 层  /  {report.Fights} 战    ·    累计消费 {report.Spent} 金    ·    用药 {report.Used} 次",
+            29,420,W-58,14,Muted);
+        Box(new R(16,447,W-32,113),new("0B1D2A"),Edge,6);
+        Text("AI 选择对照",29,468,104,16,Sky,heavy);
+        Text($"手动 {report.Manual}   /   接管 {report.Automatic}   /   分歧 {report.Different}",
+            135,468,W-164,14,White,sans,HorizontalAlignment.Right);
+        if(report.Gap is ReviewPick pick){
+            Text($"最大分歧 · 第 {pick.Floor} 层 · "+(pick.Auto?"接管":"手动")+" · "+pick.Gap,29,493,W-58,14,Amber);
+            Text("实际  "+pick.Actual,29,518,W-58,15,White);
+            Text("模型  "+pick.First,29,541,W-58,15,Mint);
+        }else{
+            Text(report.Manual+report.Automatic==0?"没有可归属的已结算选择记录":"所选均获最高分，包含并列",
+                29,512,W-58,16,Muted);
+        }
+        Box(new R(16,572,W-32,77),new("0A2730"),Aqua,6);
+        Text("下次可尝试",29,593,W-58,15,Mint,heavy);
+        Text(report.Next(showLoss),29,625,W-58,16,White,heavy);
+        Text("按记录归纳 · 最近 256 条选择 · 分歧不等于失误",17,670,W-34,14,Muted,sans,HorizontalAlignment.Center);
+    }
     void ReviewPage()
     {
         var book=b.Book;
         float w=(W-44)/3;
-        float tab=(W-50)/4;
-        Chip(131,new R(16,160,tab,33),"楼层轨迹",!showPicks&&!showVictory);
+        float tab=(W-56)/5;
+        Chip(131,new R(16,160,tab,33),"楼层轨迹",!showPicks&&!showVictory&&!showReport);
         Chip(132,new R(22+tab,160,tab,33),"AI 对照",showPicks,"仅显示原模组已报告的选择，不开启额外记录。");
         Chip(139,new R(28+tab*2,160,tab,33),"上场战斗",showVictory,"本局最近一次确认获胜的单人战斗，重开和放弃不计入。");
+        Chip(220,new R(34+tab*3,160,tab,33),"AI 报告",showReport,"查看本局或最近单人失利的战损、资源和实际选择差异。");
+        if(showReport){
+            Chip(221,new R(40+tab*4,160,tab,33),showLoss?"返回本局":"最近失利",showLoss,
+                "仅保留本次游戏会话捕获的最近一次单人死亡结算；不读取存档，放弃和重开不算。");
+            ReportPage();return;
+        }
         if(showVictory){VictoryPage();return;}
-        Chip(133,new R(34+tab*3,160,tab,33),showPicks?"仅分歧":"关键楼层",highlights,
+        Chip(133,new R(40+tab*4,160,tab,33),showPicks?"仅分歧":"关键楼层",highlights,
             showPicks?"仅显示手动选择低于模型最高分的记录。并列最高不算分歧。":"受伤至少 10、精英、首领、花金币、删牌或升级的楼层。");
         void Stat(int index,string tag,string value,Color color){
             var left=16+(w+6)*index;

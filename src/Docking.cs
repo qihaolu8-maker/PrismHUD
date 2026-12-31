@@ -206,6 +206,7 @@ internal sealed partial class View
         }
         var filter=overBody&&passThrough?Control.MouseFilterEnum.Ignore:Control.MouseFilterEnum.Stop;
         if(Surface.MouseFilter!=filter)Surface.MouseFilter=filter;
-        Surface.Modulate=new Color(1,1,1,Math.Min(1,b.Native.Modulate.A*1.25f)*(overBody&&fade?.28f:1f));
+        float opacity=PanelUrgent && b.Native.Modulate.A>0?1f:Math.Min(1,b.Native.Modulate.A*1.25f);
+        Surface.Modulate=new Color(1,1,1,opacity*(overBody && fade && !PanelUrgent ? .28f : 1f));
     }
 }
