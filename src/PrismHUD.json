@@ -1,0 +1,12 @@
+{
+  "id": "PrismHUD",
+  "name": "棱镜 3.7.1 · 污浊药水修正",
+  "author": "Prism HUD",
+  "description": "区分污浊药水战斗自伤、真商人收益与假商人开战，避免满槽丢药换同款。保留普通群体药水、木桩接管、换线复盘与远征规划。",
+  "version": "3.7.1",
+  "min_game_version": "0.115.0",
+  "has_dll": true,
+  "has_pck": false,
+  "affects_gameplay": false,
+  "dependencies": [{"id":"AlphaDefectAdvisor", "min_version":"3.0.2"}]
+}

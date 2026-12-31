@@ -1,0 +1,7 @@
+#requires -Version 7.5
+# Each fixture defines its own in-memory game types. Keep processes separate.
+$ErrorActionPreference='Stop'
+foreach($suite in 'insight/gate','insight/review','atlas/market','atlas/route','atlas/driver','nexus/plan','nexus/driver','rematch','revive'){
+    & "$PSHOME/pwsh.exe" -NoProfile -NonInteractive -File "$PSScriptRoot/qa/$suite/check.ps1"
+    if($LASTEXITCODE -ne 0){throw "$suite failed"}
+}

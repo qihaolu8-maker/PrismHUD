@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
+using Sts2Headless;
+
+namespace PrismHUD;
+
+internal sealed partial class Bridge
+{
+    // Read only the current legal menu. No clones, draws, RNG, or speculative
+    // calls into gameplay hooks. A plan never receives a live action object.
+    static int Power(Creature actor,string key)=>
+        actor.Powers.FirstOrDefault(x=>x.Id.Entry==key)?.Amount??0;
+
+    TurnStudy PlanTurn(Player p,NCombatRoom room,Decision d,Threat live,bool preview)
+    {
+        var hand=p.PlayerCombatState;
+        var hero=p.Creature;
+        var combat=hero.CombatState;
+        var uiHand=room.Ui?.Hand;
+        if(!live.Complete || hand==null || hand.Phase!=PlayerTurnPhase.Play || !Live(uiHand) ||
+           uiHand.InCardPlay || uiHand.IsInCardSelection || combat?.Players.Count!=1 ||
+           d.Kind!=DecisionKind.Combat || live.Turn!=hand.TurnNumber)return null;
+        var facts=ModFacts.For(p);
+        if(facts.HiddenIntent)return null;
+        bool lethal=live.Level==Danger.Lethal;
+        int dex=Power(hero,"DEXTERITY_POWER"),strength=Power(hero,"STRENGTH_POWER");
+        bool noBlock=Power(hero,"NO_BLOCK_POWER")>0;
+        bool weak=Power(hero,"WEAK_POWER")>0,frail=Power(hero,"FRAIL_POWER")>0;
+        // Changes to turn-end damage, extra play triggers or reactive enemies
+        // aren't simulated. Permit display but not a change of recommendation.
+        bool simple=!hero.Powers.Any(power=>power.Amount!=0 &&
+            power.Id.Entry is not ("DEXTERITY_POWER" or "STRENGTH_POWER" or "ARTIFACT_POWER" or "VULNERABLE_POWER"))
+            && !combat.Enemies.Any(foe=>foe.IsAlive && foe.Powers.Any(power=>power.Amount!=0 &&
+                power.Id.Entry is not ("STRENGTH_POWER" or "WEAK_POWER" or "ARTIFACT_POWER" or "VULNERABLE_POWER")));
+        var actions=new List<HandStep>();
+        var holders=uiHand.ActiveHolders;
+        for(int i=0;i<d.Choices.Count;i++){
+            var a=d.Choices[i];
+            if(a.Kind==ActionKind.UsePotion && a.A is PotionModel bottle){
+                if(!preview && (!lethal || Policy[Channel.Potion]==Rule.Manual))continue;
+                if(!PotionFocus.CanAct(p,a,out int slot) || bottle.GetType().Assembly!=typeof(PotionModel).Assembly)continue;
+                string id=bottle.Id.Entry;
+                int heal=0,block=0;
+                if(id=="BLOCK_POTION" && !noBlock)block=(int)Math.Clamp(bottle.DynamicVars.Block.BaseValue,0,100000);
+                else if(id=="BLOOD_POTION" && !facts.NoHeal && bottle.DynamicVars.TryGetValue("HealPercent",out var percent))
+                    heal=(int)Math.Floor(hero.MaxHp*Math.Clamp(percent.BaseValue,0,100)/100m);
+                else continue;
+                if(a.B!=null && !ReferenceEquals(a.B,hero))continue;
+                actions.Add(new(slot,Clean(bottle.Title.GetFormattedText()),0,0,0,block,-1,"",0,
+                    Potion:true,Heal:heal,Verified:simple && !facts.Has("SACRED_BARK"),ChoiceIndex:i));
+                continue;
+            }
+            if(a.Kind!=ActionKind.PlayCard || a.A is not CardModel c ||
+               c.GetType().Assembly!=typeof(CardModel).Assembly || !ReferenceEquals(c.Owner,p) ||
+               !hand.Hand.Cards.Any(x=>ReferenceEquals(x,c)) || c.EnergyCost.CostsX ||
+               c.HasStarCostX || c.EnergyCost.Canonical<0 ||
+               c.Type is not (CardType.Attack or CardType.Skill))continue;
+            int index=ActionCue.FindSlot(holders,c,h=>Live(h)?h.CardModel:null);
+            if(index<0 || uiHand.IsAwaitingPlay(holders[index]))continue;
+            int cost=c.EnergyCost.GetAmountToSpend(),stars=c.GetStarCostWithModifiers();
+            int Base(string key)=>c.DynamicVars.TryGetValue(key,out var x) &&
+                x.BaseValue is >0 and <=100000?(int)x.BaseValue:0;
+            var fx=ModFacts.Enchantments(c);
+            int target=-1,hp=0,damage=0,guard=0;
+            bool vulnerable=false,apply=false;
+            string enemy="",key=c.Id.Entry;
+            bool basic=c.IsBasicStrikeOrDefend || key is "LEAP" or "DEFLECT" or "TWIN_STRIKE";
+            bool verified=basic && simple && fx.Complete && !fx.Unknown && c.Affliction==null &&
+                c.BaseReplayCount==0 && c.ExtraReplayThisTurn==0 && Base("HpLoss")==0;
+            if(c.GainsBlock && !noBlock && Base("Block") is >0 and var raw){
+                guard=Math.Max(0,raw+fx.Block+dex);
+                if(frail)guard=guard*3/4;
+            }
+            int hits=Math.Max(1,Base("HitCount"));
+            if(c.TargetType==TargetType.AnyEnemy){
+                if(a.B is not Creature {IsAlive:true,IsHittable:true,IsEnemy:true} foe || !foe.CombatId.HasValue ||
+                   !ReferenceEquals(foe.CombatState,combat)|| !Live(room.GetCreatureNode(foe)))continue;
+                target=(int)foe.CombatId.Value;enemy=Clean(foe.Name)+" #"+foe.CombatId;
+                hp=foe.CurrentHp+foe.Block;
+                if(Base("Damage") is >0 and var rawHit)damage=Math.Max(0,rawHit+fx.Damage+strength);
+                if(weak)damage=damage*3/4;
+                vulnerable=Power(foe,"VULNERABLE_POWER")>0;
+                apply=(Base("Vulnerable")>0 || key=="BASH") && Power(foe,"ARTIFACT_POWER")==0;
+            }else if(c.TargetType!=TargetType.Self || a.B!=null && !ReferenceEquals(a.B,hero))continue;
+            if(damage==0 && guard==0 && !apply)continue;
+            if(!preview && !verified)continue;
+            actions.Add(new(index,Clean(c.Title),cost,Math.Max(0,stars),damage,guard,target,enemy,hp,
+                Hits:hits,AppliesVulnerable:apply,Vulnerable:vulnerable,HpCost:Base("HpLoss"),Verified:verified,ChoiceIndex:i));
+        }
+        if(!preview && actions.Count>18)return null;
+        return new TurnStudy(live,live.Turn,hand.Stars,actions,ModFacts.CardPlaysLeft(p));
+    }
+}
