@@ -99,12 +99,15 @@ internal sealed partial class View
         bool native=nativeLayout&&b.Solo&&!fusionFailed;
         meters.Sync(b.MeterStyle&&native&&(b.Manual.Length==0||b.Guide!=null),true);
         b.Windows.Clear();
+        externalShown=false;
+        var viewport=Surface.GetViewportRect();
         foreach(var panel in meters.Panels){
             if(!GodotObject.IsInstanceValid(panel)||panel.IsQueuedForDeletion()||!panel.IsVisibleInTree()||panel.Modulate.A<=.05f)continue;
             var r=panel.GetGlobalTransformWithCanvas()*new Rect2(Vector2.Zero,panel.Size);
-            if(DamageCounter.Readable(r,Surface.GetViewportRect()))b.Windows.Add(r.Grow(8));
+            externalShown|=DamageCounter.Readable(r,viewport);
+            var visible=r.Intersection(viewport);
+            if(visible.HasArea())b.Windows.Add(visible.Grow(8));
         }
-        RefreshCounter(now);
         if(page==Page.Suite)RefreshSuite(now);
         b.UpdateField(now,page==Page.Study);
         b.ReadBuild(now,page==Page.Deck,!settingsOpen&&buildHints);
@@ -112,6 +115,7 @@ internal sealed partial class View
         Surface.Visible=true;
         Dock(now);
         Layout();
+        RefreshCounter(now,Surface);
         // Keep high contrast glyphs at the default transparency. Body and backdrop
         // opacity are separate; a zero-alpha native panel still hides the entire HUD.
         PointerMode();
@@ -130,6 +134,7 @@ internal sealed partial class View
         {
             if(Yes.HasPoint(p))return 6;
             if(No.HasPoint(p))return 7;
+            if(OfferHold && !PilotGuard.Confirmation.Armed && Keep.HasPoint(p))return 8;
         }
         for(int i=0;i<2;i++) if(buttons[i].HasPoint(p))return i;
         if(b.Full&&slider.Grow(6).HasPoint(p))return 5;
@@ -165,7 +170,7 @@ internal sealed partial class View
                         down=k.DoubleClick && page==Page.Suite?-1:hit;
                         if(edge!=Vector2.Zero) BeginResize(edge,m.GlobalPosition);
                         else if(hit==5){sliding=true;SetSpeed(mouse.X);}
-                        else if(hit==6)pressedAction=k.DoubleClick?null:shownAction;
+                        else if(hit is 6 or 8)pressedAction=k.DoubleClick?null:shownAction;
                         else if(!nativeSettings && hit<0 && mouse.Y<Head && k.DoubleClick)ResetLayout();
                         else if(!nativeSettings&&hit<0&&mouse.Y<Head)
                         {
@@ -228,6 +233,7 @@ internal sealed partial class View
             string tip=hit switch {
                 2=>nativeSettings?"返回战术中枢":settingsOpen?"返回分析":"收起面板",3=>"接管策略和显示设置 · 打开时停止接管",
                 4=>"运行监控 · 打开时停止接管",6=>"仅在界面、目标与操作不变时允许执行一次",
+                8=>"保留所有药水，重新比较本回合的出牌。若直接结束回合，会再询问。",
                 _=>!nativeSettings&&mouse.Y<Head?"拖动标题移动 · 双击复位 · 滚轮缩放 · 拖边框调尺寸":""};
             if(hit==1&&!b.CanUse(1))tip=b.Full?"请先关闭全程接管":"仅单人战斗可用";
             if(settingsOpen)

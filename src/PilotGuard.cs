@@ -38,6 +38,71 @@ internal static class PilotGuard
         ReferenceEquals(messageScreen,Current)?message:"";
     internal static bool Locked=>!Installed || Failed || InSettings || ui.Policy.NoDrive || ui.UnsafeSave;
 
+    // A negative preference, never a queued move. It belongs only to this
+    // player and combat turn, not to the hand UI (which may open a subview).
+    sealed record Reserve(ReadPoint Start,object Battle,object Hand,bool Full,Decision Rejected)
+    {
+        internal bool PassedCard;
+    }
+    static Reserve reserve;
+    internal static bool KeepingPotions=>reserve!=null;
+
+    static bool Playing(Player player)=>player?.PlayerCombatState is {TurnNumber:>0,Phase:PlayerTurnPhase.Play} &&
+        player.Creature.IsAlive && player.Creature.CombatState?.CurrentSide==CombatSide.Player &&
+        CombatManager.Instance is {IsInProgress:true,IsOverOrEnding:false,IsEnemyTurnStarted:false};
+
+    static bool SameTurn(Player player)
+    {
+        if(reserve is not { } hold)return false;
+        if(!Moving && ui.Solo && ui.Driving && ui.FullActive==hold.Full &&
+           ReferenceEquals(player,hold.Start.Player) && ReferenceEquals(RunSession.State?.CurrentRoom,hold.Start.Room) &&
+           ReferenceEquals(player.Creature.CombatState,hold.Battle) &&
+           ReferenceEquals(player.PlayerCombatState,hold.Hand) && player.PlayerCombatState.TurnNumber==hold.Start.Turn &&
+           CombatManager.Instance is {IsInProgress:true,IsOverOrEnding:false,IsEnemyTurnStarted:false})return true;
+        reserve=null;
+        return false;
+    }
+
+    static bool OfferReserve(Player player,Decision menu)=>ui.Solo && ui.InCombat && ui.Policy.Guard &&
+        menu.Kind==DecisionKind.Combat && Playing(player) && menu.Choices.Any(c=>c.Kind==ActionKind.PlayCard);
+
+    internal static bool KeepPotions(ActionStamp seen)
+    {
+        if(seen is not {CanReserve:true,Actor:Player player,BottleSlot:>=0} ||
+           !ReferenceEquals(seen,Confirmation.Pending) || Confirmation.Armed || Locked || Moving ||
+           !ui.Driving || ui.Thinking || ui.Stats.SaveProblem || ui.NativeRequired || !ui.Layer.Visible ||
+           RunSession.State==null || NModalContainer.Instance?.OpenModal!=null ||
+           !ReferenceEquals(player,RunSession.TryAdvicePlayer(RunSession.State)))return false;
+        var now=Sample(player);
+        if(Watch.Peek(now) is not Decision d || !OfferReserve(player,d) ||
+           !ReferenceEquals(now.Screen,seen.Screen) || !ReferenceEquals(now.Room,seen.Room) ||
+           now.Turn!=seen.Turn || !ReferenceEquals(seen.Frame,ui.FrameIdentity(d)) ||
+           player.Creature.CurrentHp!=seen.Hp || player.Creature.Block!=seen.Block ||
+           player.PlayerCombatState.Energy!=seen.Energy || player.Gold!=seen.Left ||
+           d.Selected!=seen.Selected || d.Choices.Count!=seen.Count ||
+           PotionFocus.Slot(player,seen.Item as MegaCrit.Sts2.Core.Models.PotionModel)!=seen.BottleSlot ||
+           !d.Choices.Any(c=>c.Kind==(seen.Discard?ActionKind.DiscardPotion:ActionKind.UsePotion) &&
+             ReferenceEquals(c.A,seen.Item) && ReferenceEquals(c.B,seen.Target)))return false;
+        reserve=new(now,player.Creature.CombatState,player.PlayerCombatState,ui.FullActive,d);
+        Confirmation.Clear();
+        Watch.Invalidate();
+        ui.ClearTactic();
+        ui.Journal.Note("本回合留药",seen.Brief,"已保留药水，等待重新选牌");
+        return true;
+    }
+
+    // Called on the freshly read menu before the adapter builds its position.
+    // The old Choices list can still be referenced by a pending inference.
+    internal static bool FilterReserved(Player player,Decision fresh)
+    {
+        if(!SameTurn(player) || fresh.Kind!=DecisionKind.Combat)return true;
+        if(ReferenceEquals(fresh.Choices,reserve.Rejected.Choices))return false;
+        fresh.Choices.RemoveAll(c=>c.Kind is ActionKind.UsePotion or ActionKind.DiscardPotion);
+        if(fresh.Choices.Count!=0)return true;
+        Halt("留药后没有可核对的动作，请手动处理");
+        return false;
+    }
+
     internal static void Install(Harmony hooks,Func<string,string,MethodInfo> target,Bridge bridge)
     {
         ui=bridge;
@@ -51,6 +116,7 @@ internal static class PilotGuard
 
     internal static void Reset()
     {
+        reserve=null;
         Watch.Reset();
         ui.Policy.ClearWait();
         Confirmation.Clear();
@@ -66,6 +132,7 @@ internal static class PilotGuard
 
     internal static void Halt(string text)
     {
+        reserve=null;
         var pending=Confirmation.Pending?.Brief;
         Watch.Reset();
         ui.Policy.ClearWait();
@@ -81,6 +148,7 @@ internal static class PilotGuard
 
     internal static void Sync()
     {
+        if(reserve!=null)SameTurn(RunSession.State==null?null:RunSession.TryAdvicePlayer(RunSession.State));
         if(ui.StoppedMode!=0 && (ui.Driving || RunSession.State==null ||
             !stoppedAt.Same(Sample(RunSession.TryAdvicePlayer(RunSession.State))))){
             ui.StoppedMode=0;stoppedAt=default;expires=0;
@@ -117,7 +185,7 @@ internal static class PilotGuard
     static void AfterInput(InputEvent __0)
     {
         if(__0 is not InputEventKey {Pressed:true,Echo:false})return;
-        if(!ui.Driving){Watch.Reset();Confirmation.Clear();return;}
+        if(!ui.Driving){reserve=null;Watch.Reset();Confirmation.Clear();return;}
         if(Locked)Halt("");
         else expires=0;
     }
@@ -234,6 +302,14 @@ internal static class PilotGuard
             {Halt("候选已失效，请手动操作");return false;}
             ulong frame=Engine.GetProcessFrames();
             if(!Watch.Current(__1,Sample(__0),frame))return false;
+            bool holding=SameTurn(__0) && __1.Kind==DecisionKind.Combat;
+            if(holding && !ui.Policy.Guard){
+                Halt("留药期间保护设置已变，请手动核对");return false;
+            }
+            if(holding && (ReferenceEquals(__1.Choices,reserve.Rejected.Choices) ||
+                __1.Choices.Any(c=>c.Kind is ActionKind.UsePotion or ActionKind.DiscardPotion))){
+                Watch.Invalidate();return false;
+            }
             int original=__2;
             if(!ui.ValidateTactic(__0,__1,ref __2,out bool rescue)){
                 Halt("战术条件已变化，未提交旧动作");return false;
@@ -278,6 +354,8 @@ internal static class PilotGuard
             if(!Confirmation.Waiting && ui.Policy.WaitForIntent(live,Time.GetTicksMsec(),Current,__0))
                 return false;
             var rule=ui.Policy.Effective(which.Value,end,live);
+            bool askEnd=holding && end && !reserve.PassedCard;
+            if(askEnd && rule==Rule.Auto)rule=Rule.Ask;
             string caution=FoulGuard.Caution(__0,action);
             if((rescue || planAsk!=null || caution!=null) && rule==Rule.Auto)rule=Rule.Ask;
             if(AdvisorCompat.Events is { } protection && __1.Kind==DecisionKind.Event)
@@ -296,6 +374,7 @@ internal static class PilotGuard
                 if(!Confirmation.Waiting){
                     if(original!=__2 || end && live.PracticeTurns>0)
                         ui.Journal.Note("自动放行",ui.DescribeGate(__0,__1,original,__2,kind,live));
+                    if(holding && action.Kind==ActionKind.PlayCard)reserve.PassedCard=true;
                     Watch.Issued(__1,frame);return true;
                 }
                 Halt("待确认动作已改变，已暂停");return false;
@@ -306,13 +385,15 @@ internal static class PilotGuard
             var turn=__0.PlayerCombatState;
             var brief=ui.DescribeGate(__0,__1,original,__2,kind,live);
             if(caution!=null)brief=brief with {Why=caution};
+            if(askEnd)brief=brief with {Why="留药后建议直接结束回合，请单独确认"};
             var stamp=new ActionStamp(Current,run.CurrentRoom,__0,action.A,action.B,ui.FrameIdentity(__1),
                 $"{__1.Kind}|{action.Kind}|{__2}|{action.Key}|{action.Label}|{action.F0}|{planAsk}",__1.Selected,turn?.TurnNumber??0,
                 __0.Creature.CurrentHp,__0.Creature.Block,turn?.Energy??0,__0.Gold,__1.Choices.Count,
                 bottleSlot,action.Kind==ActionKind.DiscardPotion){
-                    Brief=brief};
+                    Brief=brief,CanReserve=bottleSlot>=0 && !rescue && OfferReserve(__0,__1)};
             if(!Confirmation.Request(stamp,stamp.Prompt(kind,Bridge.Clean(action.Label)),Time.GetTicksMsec()))return false;
             ui.Journal.Note("确认放行",stamp.Brief);
+            if(holding && action.Kind==ActionKind.PlayCard)reserve.PassedCard=true;
             Watch.Issued(__1,frame);
             return true;
         }

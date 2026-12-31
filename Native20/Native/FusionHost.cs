@@ -68,7 +68,7 @@ internal sealed partial class View
             var scene=CurrentScene;
             if(scene==null && stage!=null)
             {
-                SuspendFusion();Surface.Visible=false;beacon.Visible=false;return true;
+                SuspendFusion();counter.Hide();Surface.Visible=false;beacon.Visible=false;return true;
             }
             if(scene==null||(!b.FusionActive&&settingsOpen)){
                 if(b.FusionActive)SuspendFusion();
@@ -94,6 +94,7 @@ internal sealed partial class View
             // marker is unavailable (map, potion, waiting, or disabled cues).
             ActionCue? live=cue is ActionCue sample?b.Track(sample):null;
             var frame=b.FusionSnapshot(scene,live,cardGrid,showForecast,small,Banner);
+            RefreshCounter(now,null);
             if(!stage.Present(scene,frame,settingsOpen,settingsOpen&&!InDesk)){
                 SuspendFusion();return false;
             }

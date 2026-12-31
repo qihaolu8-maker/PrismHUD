@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 3.8.0 · 模组联动",
+  "name": "棱镜 3.9.0 · 战斗明细与留药",
   "author": "Prism HUD",
-  "description": "战术中枢整合本场伤害、SpeedX 菜单和 QuickRestart 手动重开入口。Skada 隐藏时内置统计自动补位。仅在单人战斗确认后请求重开。",
-  "version": "3.8.0",
+  "description": "内置统计新增本回合输出、本人及宠物占比、最高单击与过量伤害。单人战斗用药确认时可选择本回合留药并重新选牌。保留原有险情保护和模组联动。",
+  "version": "3.9.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

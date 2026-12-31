@@ -52,6 +52,7 @@ internal sealed partial class Bridge
         if(AdvisorCompat.Events?.Fixed is Choice safe)return safe;
         if(Value(controller,"pending")!=null)return null;
         var choice=Value(Value(controller,"visuals"),"previous") as Choice;
+        if(PilotGuard.KeepingPotions && choice?.Kind is ActionKind.UsePotion or ActionKind.DiscardPotion)return null;
         return AdvisorCompat.Events?.Blocks(choice)==true || EventSafety.Forbidden(choice) || ObsoleteBottle(choice)?null:choice;
     }
 

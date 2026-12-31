@@ -139,12 +139,13 @@ internal sealed record ActionStamp(object Screen,object Room,object Actor,object
     string Key,int Selected,int Turn,int Hp,int Block,int Energy,int Left,int Count,int BottleSlot=-1,bool Discard=false)
 {
     public DecisionBrief Brief {get;init;}
+    public bool CanReserve {get;init;}
     public string Prompt(string kind,string action)=>BottleSlot>=0?$"第 {BottleSlot+1} 槽 · {action}":$"{kind} · {action}";
     public bool Same(ActionStamp o)=>o!=null && ReferenceEquals(Screen,o.Screen) &&
         ReferenceEquals(Room,o.Room) && ReferenceEquals(Actor,o.Actor) && ReferenceEquals(Item,o.Item) &&
         ReferenceEquals(Target,o.Target) && ReferenceEquals(Frame,o.Frame) && Key==o.Key &&
         Selected==o.Selected && Turn==o.Turn && Hp==o.Hp && Block==o.Block && Energy==o.Energy && Left==o.Left && Count==o.Count &&
-        BottleSlot==o.BottleSlot && Discard==o.Discard && Brief==o.Brief;
+        BottleSlot==o.BottleSlot && Discard==o.Discard && Brief==o.Brief && CanReserve==o.CanReserve;
 }
 
 // A consent token allows exactly one subsequent matching native submission.

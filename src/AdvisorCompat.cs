@@ -301,6 +301,7 @@ internal static partial class AdvisorCompat
                 ui.Stats.Issue("物品限制校验",ex);
             }
         }
+        if(__result!=null && !PilotGuard.FilterReserved(__0,__result))__result=null;
         ui.CompareRetry(__0,__result,__state);
         if(!PilotGuard.Watch.Observe(__state,PilotGuard.Sample(__0),__result))__result=null;
         ui.ObserveField(__state,__result);

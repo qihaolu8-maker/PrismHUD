@@ -134,6 +134,8 @@ namespace PrismHUD {
     internal static class AdvisorCompat {public static EventSafety Events;public static bool NeowFiltered,BloomPaused;}
     internal partial class Bridge {
         public bool Driving=true,FullActive,UnsafeSave,NativeRequired,Visible=true;
+        public bool Solo=true,InCombat=true,Thinking,SaveProblem,AwaitingScreen,Rescue;
+        public int TacticClears;
         public int StoppedMode;
         public string[] Keys=["F7","F8"];
         public Policy Policy=new();
@@ -145,16 +147,16 @@ namespace PrismHUD {
         public void Note(string result,DecisionBrief brief,string why="")=>Results.Add(result);
         public void Clear()=>Results.Clear();
         public void ResetRun(){}
-        public void ClearTactic(){}
+        public void ClearTactic()=>TacticClears++;
         public void ClearCampaign(){}
         public void ResetField(){}
         public void Log(string s){}
         public void Issue(string s,Exception e)=>throw new Exception(s,e);
         public void StopForManual()=>Driving=false;
         public bool RememberLethal(Player p,Threat f)=>false;
-        public object FrameIdentity(Decision d)=>d;
+        public object FrameIdentity(Decision d)=>d.Choices.Count>1?d:null;
         public Threat CurrentThreat(Player p)=>CombatReadout.Read(p);
-        public bool ValidateTactic(Player p,Decision d,ref int i,out bool rescue){rescue=false;return true;}
+        public bool ValidateTactic(Player p,Decision d,ref int i,out bool rescue){rescue=Rescue;return true;}
         public bool ValidateCampaign(Player p,Decision d,ref int i,out string ask){ask=null;return true;}
         public DecisionBrief DescribeGate(Player p,Decision d,int original,int i,string kind,Threat t)
             =>new(37,p.TurnNumber,kind,"",d.Choices[i].Label,t.Sources);

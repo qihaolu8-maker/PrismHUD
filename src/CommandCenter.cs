@@ -40,7 +40,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite=>718,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite=>814,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -85,6 +85,7 @@ internal sealed partial class View
         b.MeterStyle=Flag("meter_style",true);
         counterMode=(CounterMode)Math.Clamp(Int("display","counter_mode",0),0,2);
         counterRight=Flag("counter_right",false);
+        counterDetails=Flag("counter_details",false);
         b.TopWin=Flag("top_win",true);
         snap=Flag("snap",true);
         autoStrip=Flag("auto_strip",false);
@@ -119,6 +120,7 @@ internal sealed partial class View
         prefs.SetValue("display","meter_style",b.MeterStyle);
         prefs.SetValue("display","counter_mode",(int)counterMode);
         prefs.SetValue("display","counter_right",counterRight);
+        prefs.SetValue("display","counter_details",counterDetails);
         prefs.SetValue("display","top_win",b.TopWin);
         prefs.SetValue("display","snap",snap);
         prefs.SetValue("display","auto_strip",autoStrip);
@@ -206,9 +208,10 @@ internal sealed partial class View
             else{compact=true;expandedHere=false;}
             nextScan=0;Layout();Save();return;
         }
-        if(id is 6 or 7)
+        if(id is 6 or 7 or 8)
         {
             if(id==6)PilotGuard.Confirmation.Approve(pressedAction,Time.GetTicksMsec());
+            else if(id==8)PilotGuard.KeepPotions(pressedAction);
             else PilotGuard.Halt("已交还控制，请手动选择");
             return;
         }
@@ -316,6 +319,7 @@ internal sealed partial class View
             int id=guard?39:i==9?65:30+i;
             areas[id]=r;
             hints[id]=guard?"可见攻击致命或意图不明时，不自动结束回合。不会阻止主动防御。":
+                i is (int)Channel.Potion or (int)Channel.Discard?"设为询问且开启危险暂停时，有其他出牌选择的普通战斗确认可选「本回合留药」。":
                 "自动：允许原接管流程；手动：交还控制；询问：复核本次决定后仅放行一次。";
             int v=guard?b.Policy.Guard?2:0:(int)b.Policy[(Channel)i];
             Color c=v==2?Mint:v==1?Amber:Muted;

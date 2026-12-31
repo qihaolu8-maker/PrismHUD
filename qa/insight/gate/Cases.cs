@@ -16,6 +16,7 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using PrismHUD;
 using Sts2Headless;
 
@@ -215,6 +216,166 @@ public static class GateCases
         Check(Try(Rewards(copy1,other))&&ui.Driving,"a mixed reward is not a same-only exchange");
         other.SuccessfullySelected=true;
         Check(!Try(Rewards(copy2,other))&&!ui.Driving,"a collected alternative cannot justify duplicate discard");
+
+        // Reserve is an alternative to approving the current submission. It
+        // must be tested through the same Allow gate as the subsequent reads.
+        var card1=new Choice(ActionKind.PlayCard,"打击",new CardModel(1),foe);
+        var card2=new Choice(ActionKind.PlayCard,"防御",new CardModel(1));
+        var drink=new Choice(ActionKind.UsePotion,"爆炸安瓿",source);
+        var drop=new Choice(ActionKind.DiscardPotion,"丢弃爆炸安瓿",source);
+        var pass=new Choice(ActionKind.EndTurn,"结束回合");
+        Decision Options()=>new([drink,card1,drop,card2,new(ActionKind.UsePotion,"污浊药水",foul),pass]);
+        void Begin(bool full=false){
+            Reset();
+            ui.FullActive=full;ui.Solo=ui.InCombat=true;
+            ui.Rescue=ui.UnsafeSave=ui.SaveProblem=ui.Thinking=ui.AwaitingScreen=false;
+            ui.Policy.Change(Channel.Potion,Rule.Ask);ui.Policy.Change(Channel.Discard,Rule.Ask);
+            combat.IsInProgress=true;
+            RunSession.State.CurrentRoom=new object();RunSession.Me=p;
+            p.Phase=PlayerTurnPhase.Play;p.Creature.CurrentHp=95;p.Creature.Block=0;p.Energy=3;
+            p.PotionSlots[0]=source;p.PotionSlots[1]=foul;
+            source.IsQueued=false;foul.TargetType=TargetType.AllEnemies;
+            foe.Monster=dummy;dummy.Intents=[];foe.IntentContainer.Children.Clear();
+        }
+        ActionStamp Prompt(Decision menu,int index=0){
+            Check(!Try(menu,index)&&consent.Waiting&&consent.Pending.CanReserve&&ui.Driving,
+                "current battle action with card alternatives can reserve");
+            return consent.Pending;
+        }
+        void Keep(Decision menu,int index=0){
+            var claim=Prompt(menu,index);var before=menu.Choices.ToArray();int clears=ui.TacticClears;
+            Check(PilotGuard.KeepPotions(claim)&&PilotGuard.KeepingPotions&&ui.Driving&&
+                !consent.Waiting&&PilotGuard.Watch.Waiting,"reserve without approving, submitting or stopping the pilot");
+            Check(ui.TacticClears>clears&&menu.Choices.SequenceEqual(before)&&!PilotGuard.KeepPotions(claim)&&
+                !consent.Approve(claim,Time.Now),"old decision and score targets untouched, no ticket replay");
+        }
+        foreach(bool full in new[]{false,true}){
+            Begin(full);
+            var previous=Options();Keep(previous,full?2:0);
+            Check(!PilotGuard.FilterReserved(p,previous)&&previous.Choices.Count==6,
+                "never mask the old pending list in place");
+            Check(!PilotGuard.FilterReserved(p,new Decision(previous.Choices))&&previous.Choices.Count==6,
+                "a different decision still cannot reuse the old model target list");
+            Check(!Try(previous,1,false),"even a card from the stale decision must not pass");
+            Check(!Try(previous,1)&&!Try(Options(),1)&&!Try(Options(),0)&&!Try(Options(),2)&&
+                !consent.Waiting&&ui.Driving,"Apply rejects old or unfiltered reads even if re-observed");
+            var current=Options();
+            Check(PilotGuard.FilterReserved(p,current)&&current.Choices.SequenceEqual(new[]{card1,card2,pass}),
+                "fresh request masks every use and discard, preserving all other choices");
+            Check(!Try(current,0,false),"filtering alone does not issue a new observation");
+            Check(Try(current,1)&&ui.Driving&&!consent.Waiting&&ui.FullActive==full,
+                "only a freshly observed card passes and F7/F8 mode remains unchanged");
+            Check(!Try(current,1,false),"one submission per observation");
+            var selection=new Decision([new(ActionKind.SelectCard,"选择",card2.A)],DecisionKind.CardSelect);
+            Check(PilotGuard.FilterReserved(p,selection)&&selection.Choices.Count==1&&PilotGuard.KeepingPotions,
+                "temporary selection does not inherit the combat mask or cancel its lifetime");
+            var next=Options();
+            Check(PilotGuard.FilterReserved(p,next)&&next.Choices.SequenceEqual(new[]{card1,card2,pass}),
+                "reservation survives a card within the same turn");
+            Check(Try(next,2)&&!consent.Waiting,"ordinary safe end may follow a released card");
+            p.TurnNumber++;
+            var again=Options();
+            Check(PilotGuard.FilterReserved(p,again)&&again.Choices.Count==6&&!PilotGuard.KeepingPotions,
+                "new turn restores potions");
+            Check(!Try(again)&&consent.Waiting&&consent.Pending.CanReserve,"new turn keeps original potion policy");
+        }
+        Begin();Keep(Options());
+        var filtered=Options();
+        Check(PilotGuard.FilterReserved(p,filtered)&&!Try(filtered,2)&&consent.Waiting&&
+            !consent.Pending.CanReserve&&ui.Driving,"direct safe end is not implicit in keeping potions");
+        Check(consent.Pending.Brief.Why.Contains("留药")&&!consent.Armed,"end-turn prompt explains why it appeared");
+        Check(consent.Approve(consent.Pending,Time.Now)&&Try(filtered,2)&&!consent.Waiting,"allow the separate end-turn consent");
+        Begin();Keep(Options());
+        var onlyEnd=new Decision([drink,pass]);
+        Check(PilotGuard.FilterReserved(p,onlyEnd)&&onlyEnd.Choices.Count==1&&!Try(onlyEnd)&&
+            consent.Waiting&&ui.Driving,"the single-option fast path also asks before an immediate pass");
+        Begin();Keep(Options());
+        var empty=new Decision([drink,drop]);
+        Check(!PilotGuard.FilterReserved(p,empty)&&!ui.Driving&&!consent.Waiting,"no remaining actions stops safely");
+        Begin();Keep(Options());ui.Policy.Change(Channel.Battle,Rule.Ask);
+        filtered=Options();
+        Check(PilotGuard.FilterReserved(p,filtered)&&!Try(filtered)&&consent.Waiting&&consent.Pending.Item==card1.A,
+            "a new card still follows the card consent policy");
+        Check(consent.Approve(consent.Pending,Time.Now)&&Try(filtered)&&PilotGuard.KeepingPotions,
+            "the new card can be approved without clearing the reservation");
+        ui.Policy.Change(Channel.Battle,Rule.Auto);
+        var followUp=End();
+        Check(PilotGuard.FilterReserved(p,followUp)&&Try(followUp)&&!consent.Waiting,
+            "a confirmed card also permits a subsequent safe automatic end");
+        Begin();Keep(Options());filtered=Options();
+        Check(PilotGuard.FilterReserved(p,filtered)&&Try(filtered),"safe release before policy change");
+        ui.Policy.Guard=false;
+        Check(!Try(End())&&!ui.Driving&&!PilotGuard.KeepingPotions,"changed protection cannot implicitly end a held turn");
+        Begin();Keep(Options());ui.Policy.Change(Channel.Battle,Rule.Manual);
+        filtered=Options();
+        Check(PilotGuard.FilterReserved(p,filtered)&&!Try(filtered)&&!ui.Driving&&!consent.Waiting,
+            "manual card policy is never elevated");
+        Begin();Keep(Options());dummy.Intents=[attack];
+        foe.IntentContainer.Children.Add(new NIntent(foe,attack,p.Creature,"95"));
+        filtered=Options();
+        Check(PilotGuard.FilterReserved(p,filtered)&&!Try(filtered,2)&&!ui.Driving&&
+            !consent.Waiting&&ui.Forecast.Level==Danger.Lethal,"a lethal end cannot be confirmed");
+        Begin();Keep(Options());foe.Monster=new Monster{StateId="NOTHING_MOVE",Intents=[]};
+        filtered=Options();
+        Check(PilotGuard.FilterReserved(p,filtered)&&!Try(filtered,2)&&!consent.Waiting,
+            "unknown intent must not silently end or offer a bypass");
+        Time.Now+=1251;PilotGuard.Sync();
+        Check(!ui.Driving&&!PilotGuard.KeepingPotions,"unknown intent timeout stops and clears reservation");
+
+        Begin();var pending=Prompt(Options());
+        Check(!PilotGuard.KeepPotions(pending with {})&&ReferenceEquals(consent.Pending,pending),
+            "an equal but not displayed ticket cannot be consumed");
+        Check(consent.Approve(pending,Time.Now)&&!PilotGuard.KeepPotions(pending)&&consent.Armed,
+            "cannot repurpose a previously approved action");
+        Begin();var stale=Prompt(Options());var replacement=Prompt(Options(),2);
+        Check(!PilotGuard.KeepPotions(stale)&&ReferenceEquals(consent.Pending,replacement),
+            "old mouse release cannot reserve the replacement ticket");
+        void StaleClick(string why,Action change){
+            Begin();var seen=Prompt(Options());change();
+            Check(!PilotGuard.KeepPotions(seen)&&!PilotGuard.KeepingPotions&&!consent.Armed,
+                "stale reserve click: "+why);
+        }
+        StaleClick("screen",()=>ActiveScreenContext.Instance=new());
+        StaleClick("room",()=>RunSession.State.CurrentRoom=new());
+        StaleClick("turn",()=>p.TurnNumber++);
+        StaleClick("health",()=>p.Creature.CurrentHp--);
+        StaleClick("energy",()=>p.Energy--);
+        StaleClick("block",()=>p.Creature.Block++);
+        StaleClick("new inference",()=>ui.Thinking=true);
+        StaleClick("changed phase",()=>p.Phase=PlayerTurnPhase.Other);
+        StaleClick("foreign player",()=>RunSession.Me=new());
+        StaleClick("same ID, replacement bottle",()=>p.PotionSlots[0]=new PotionModel(TargetType.AllEnemies));
+        StaleClick("already queued bottle",()=>source.IsQueued=true);
+        StaleClick("stopped pilot",()=>ui.Driving=false);
+        StaleClick("save warning",()=>ui.UnsafeSave=true);
+        StaleClick("lost observation",()=>PilotGuard.Watch.Invalidate());
+        StaleClick("different decision on the same screen",()=>{
+            var at=PilotGuard.Sample(p);
+            PilotGuard.Watch.Observe(at,at,Options());
+        });
+        void NoReserve(string why,Decision menu){
+            Check(!Try(menu)&&consent.Pending?.CanReserve!=true&&!PilotGuard.KeepPotions(consent.Pending),
+                "no reserve option: "+why);
+        }
+        Begin();NoReserve("no card left",new([drink,pass]));
+        Begin();NoReserve("reward screen",new([drop,card1],DecisionKind.Rewards));
+        Begin();ui.Policy.Guard=false;NoReserve("guard disabled",Options());
+        Begin();ui.Solo=false;NoReserve("not solo",Options());
+        Begin();ui.Rescue=true;NoReserve("life-saving choice",Options());
+        Begin();p.Phase=PlayerTurnPhase.Other;NoReserve("not in play phase",Options());
+        Begin();Keep(Options());RunSession.State.CurrentRoom=new();PilotGuard.Sync();
+        Check(!PilotGuard.KeepingPotions,"room change clears reservation");
+        Begin();Keep(Options());RunSession.Me=new();PilotGuard.Sync();
+        Check(!PilotGuard.KeepingPotions,"player change clears reservation");
+        Begin();Keep(Options());ui.Driving=false;PilotGuard.Sync();
+        Check(!PilotGuard.KeepingPotions,"manual handoff clears reservation");
+        Begin();Keep(Options());ui.FullActive=true;PilotGuard.Sync();
+        Check(!PilotGuard.KeepingPotions,"a different pilot mode does not inherit the turn reservation");
+        Begin();Keep(Options());combat.IsEnemyTurnStarted=true;PilotGuard.Sync();
+        Check(!PilotGuard.KeepingPotions,"enemy turn clears reservation before next player turn");
+        combat.IsEnemyTurnStarted=false;
+        Begin();Keep(Options());PilotGuard.Reset();
+        Check(!PilotGuard.KeepingPotions,"restart/analysis reset clears reservation");
         return count;
     }
 }

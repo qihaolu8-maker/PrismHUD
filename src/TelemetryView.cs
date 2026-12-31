@@ -15,9 +15,13 @@ internal sealed partial class View
     string SupplyFooter=>PilotGuard.Confirmation.Pending?.Brief?.Why==b.SupplyNote?"":b.SupplyNote;
     string Banner=>PilotGuard.Notice.Length>0?PilotGuard.Notice:
         b.Policy.Mode==Preset.Learn && b.Stats.LearnNote.Length>0?b.Stats.LearnNote:
-        b.Paused.Length==0 && Time.GetTicksMsec()<speedNoticeUntil?speedNotice:b.Paused;
-    Rect2 Yes=>new(16,AskY+ConsentDetail+48,(W-42)/2,39);
-    Rect2 No=>new(26+(W-42)/2,AskY+ConsentDetail+48,(W-42)/2,39);
+        b.Paused.Length==0 && Time.GetTicksMsec()<speedNoticeUntil?speedNotice:
+        b.Paused.Length==0 && PilotGuard.KeepingPotions?"本回合留药 · 下回合恢复原策略":b.Paused;
+    bool OfferHold=>PilotGuard.Confirmation.Pending?.CanReserve==true;
+    float ConsentWidth=>OfferHold?(W-48)/3:(W-42)/2;
+    Rect2 Yes=>new(16,AskY+ConsentDetail+48,ConsentWidth,39);
+    Rect2 Keep=>new(24+ConsentWidth,Yes.Position.Y,ConsentWidth,39);
+    Rect2 No=>new(W-16-ConsentWidth,Yes.Position.Y,ConsentWidth,39);
     Color Tone(Danger level)=>level switch {
         Danger.Covered=>Mint,Danger.Exposed=>Amber,Danger.Heavy=>new("FFAB66"),
         Danger.Lethal=>Red,Danger.Unknown=>Amber,_=>Muted
@@ -76,6 +80,10 @@ internal sealed partial class View
             Text(note.Why,17,AskY+24+ConsentDetail,W-34,14,Sky);
         }
         Box(Yes,new(Hover(Yes)?"20635D":"16413F"),Mint);
+        if(OfferHold){
+            Box(Keep,new(Hover(Keep)?"23435C":"122C3D"),prompt.Armed?Edge:Sky);
+            Text("本回合留药",Keep.Position.X,Keep.GetCenter().Y,Keep.Size.X,16,prompt.Armed?Muted:Sky,heavy,HorizontalAlignment.Center);
+        }
         Box(No,new(Hover(No)?"482A31":"272331"),Red);
         Text(prompt.Armed?"正在核验…":"仅同意本次",Yes.Position.X,Yes.GetCenter().Y,Yes.Size.X,16,Mint,heavy,HorizontalAlignment.Center);
         Text("我来操作",No.Position.X,No.GetCenter().Y,No.Size.X,16,Red,heavy,HorizontalAlignment.Center);

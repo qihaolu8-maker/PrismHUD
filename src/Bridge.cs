@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("3.8.0.0")]
+[assembly: AssemblyVersion("3.9.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -411,6 +411,14 @@ internal sealed partial class Bridge
         Context=family>0?text[..family].Trim():text;
         if(AdvisorCompat.IsBoss && (Context.Contains("宝箱") || Context.Contains("Treasure"))) Context="Boss 遗物宝箱";
         if(ShowEventRule()){scoresSeen=null;previous=previousOthers=null;return;}
+        if(PilotGuard.KeepingPotions && (Thinking || AwaitingScreen ||
+           Value(Value(controller,"visuals"),"previous") is Sts2Headless.Choice {
+               Kind:Sts2Headless.ActionKind.UsePotion or Sts2Headless.ActionKind.DiscardPotion})){
+            Rows.Clear();Rows.Add(new Row("留药中 · 正在重新选牌",null));
+            Lead=RunnerUp=null;Win=null;ShowWin=false;
+            scoresSeen=null;previous=previousOthers=null;
+            return;
+        }
         if(AdvisorCompat.NeowFiltered && (Thinking || AwaitingScreen || NeowGuard.Skip(CurrentAdvice()))){
             Rows.Clear();Rows.Add(new Row("正在重新比较涅奥奖励…",null));
             scoresSeen=null;previous=previousOthers=null;
