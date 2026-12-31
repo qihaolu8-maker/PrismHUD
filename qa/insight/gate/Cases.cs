@@ -237,6 +237,20 @@ public static class GateCases
             source.IsQueued=false;foul.TargetType=TargetType.AllEnemies;
             foe.Monster=dummy;dummy.Intents=[];foe.IntentContainer.Children.Clear();
         }
+        Begin();ui.Policy.Change(Channel.Potion,Rule.Auto);
+        PotionEconomy.Next=new("留药复核",true);
+        Check(!Try(Options()) && consent.Pending?.Brief?.Why=="留药复核" && ui.Driving,
+            "a verified waste case asks before automatic use");
+        Begin();ui.Policy.Change(Channel.Potion,Rule.Manual);
+        Check(!Try(Options())&&!ui.Driving&&!consent.Waiting,"advice never upgrades manual control");
+        Begin();ui.Policy.Change(Channel.Potion,Rule.Auto);ui.Policy.Guard=false;
+        Check(Try(Options()),"guard option respected");
+        Begin();ui.Policy.Change(Channel.Potion,Rule.Auto);
+        PotionEconomy.Next=new("群伤基础",false);
+        Check(Try(Options()),"information alone does not block automatic use");
+        PotionEconomy.Next=null;
+        Begin();ui.Policy.Change(Channel.Potion,Rule.Auto);ui.Stalled=true;
+        Check(!Try(Options())&&ui.Driving&&!consent.Waiting,"duplicate does not reach submission");
         ActionStamp Prompt(Decision menu,int index=0){
             Check(!Try(menu,index)&&consent.Waiting&&consent.Pending.CanReserve&&ui.Driving,
                 "current battle action with card alternatives can reserve");

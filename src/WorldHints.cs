@@ -48,7 +48,7 @@ internal sealed partial class Bridge
     }
 
     Choice CurrentAdvice(){
-        if(PilotGuard.Watch.Waiting)return null;
+        if(PilotGuard.Watch.Waiting || PulseRefreshing)return null;
         if(AdvisorCompat.Events?.Fixed is Choice safe)return safe;
         if(Value(controller,"pending")!=null)return null;
         var choice=Value(Value(controller,"visuals"),"previous") as Choice;

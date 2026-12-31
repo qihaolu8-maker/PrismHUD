@@ -13,16 +13,32 @@ internal sealed partial class Bridge
 {
     internal string SupplyNote {get;private set;}="";
     bool foulPreview;
+    Choice lastPreview;
+    Threat previewThreat;
+    string bottleHint;
+    ulong nextBottleHint;
     internal bool SelfHitPreview=>InCombat && (foulPreview ||
         PilotGuard.Confirmation.Pending is {Item:FoulPotion,Discard:false});
-    void ClearSupply(){SupplyNote="";foulPreview=false;}
-    internal void ReadBottleWarning(){
+    void ClearSupply(){
+        SupplyNote="";foulPreview=false;
+        if(!InCombat)lastPreview=null;
+    }
+    internal void ReadBottleWarning(ulong now){
         if(!Solo || Thinking || AwaitingScreen || CurrentAdvice() is not
-           {Kind:ActionKind.UsePotion,A:FoulPotion item} pick)return;
+           {Kind:ActionKind.UsePotion,A:MegaCrit.Sts2.Core.Models.PotionModel item} pick)return;
         var p=RunSession.TryAdvicePlayer(RunSession.State);
         if(PotionFocus.Slot(p,item)<0)return;
-        foulPreview=true;
-        SupplyNote=FoulGuard.Caution(p,pick);
+        if(item is FoulPotion){
+            foulPreview=true;
+            SupplyNote=FoulGuard.Caution(p,pick);
+            return;
+        }
+        if(!InCombat || !PotionFocus.Valid(p,pick,out _))return;
+        if(!ReferenceEquals(lastPreview,pick) || previewThreat!=Forecast || now>=nextBottleHint){
+            lastPreview=pick;previewThreat=Forecast;nextBottleHint=now+250;
+            bottleHint=PotionEconomy.Evaluate(p,pick,Forecast)?.Reason??"";
+        }
+        SupplyNote=bottleHint;
     }
     static DecisionKind? SupplyScene()=>ActiveScreenContext.Instance?.GetCurrentScreen() switch{
         NMerchantInventory {IsOpen:true,Inventory.IsBlitzShop:false}=>DecisionKind.Shop,

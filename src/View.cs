@@ -14,7 +14,7 @@ internal sealed partial class View
     // A temporary shop rail must never overwrite the user's resized panel.
     float preferredWidth=368,railWidth;
     bool rail=>railWidth>0 && b.Shop!=null && !settingsOpen && !strip;
-    float W { get=>nativeSettings?(page==Page.Study?612:page==Page.Suite?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
+    float W { get=>nativeSettings?(page==Page.Study?612:page is Page.Suite or Page.Monitor?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
     bool nativeLayout=true;
     bool nativeSettings=>b.FusionActive&&settingsOpen&&page!=Page.Hub;
     static readonly Color White=new("F1FBFF"), Muted=new("A5C0CF"), Edge=new("315361");

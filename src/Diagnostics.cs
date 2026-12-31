@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
@@ -18,11 +17,11 @@ namespace PrismHUD;
 // or account/save data, are kept in memory for the current session.
 internal sealed class Diagnostics
 {
-    static Diagnostics active;
+    static volatile Diagnostics active;
     readonly Bridge bridge;
     readonly string modelRoot;
     readonly Queue<string> events=new();
-    static long recentMs=-1;
+    readonly LatencyWindow timing=new();
     ulong refreshAt,learningUntil;
     string lastIssue="",learning="";
     Task<string> modelCheck;
@@ -33,7 +32,8 @@ internal sealed class Diagnostics
     public string LastLesson=>learning;
     public string LastIssue=>lastIssue;
     public string[] Recent => events.Reverse().Take(4).ToArray();
-    public string Latency => !LatencyConnected||Interlocked.Read(ref recentMs)<0?"未采集":$"{Interlocked.Read(ref recentMs)} ms";
+    internal LatencyStats Timing=>LatencyConnected?timing.Read():default;
+    public string Latency=>Timing is {Count:>0} t?$"{t.RecentMs} ms":"未采集";
     public bool Checking=>modelCheck!=null && !modelCheck.IsCompleted;
     public string ModelStatus => modelCheck==null?"点击核验":Checking?"正在读取…":
         modelCheck.IsCompletedSuccessfully?modelCheck.Result:"读取失败";
@@ -62,15 +62,8 @@ internal sealed class Diagnostics
         catch(Exception e){Issue("学习记录",e);}
     }
 
-    static void Start(out long __state)=>__state=Stopwatch.GetTimestamp();
-    static void Finish(long __state,Task __result)
-    {
-        if(__result==null)return;
-        _=__result.ContinueWith(done=>{
-            if(done.IsCompletedSuccessfully)
-                Interlocked.Exchange(ref recentMs,(long)Math.Ceiling(Stopwatch.GetElapsedTime(__state).TotalMilliseconds));
-        },CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
-    }
+    static void Start(out LatencyWindow.Sample __state)=>__state=active?.timing.Begin()??default;
+    static void Finish(LatencyWindow.Sample __state,Task __result)=>__state.Follow(__result);
     static void Lesson(object __1)
     {
         if(active==null || !active.bridge.Solo)return;
@@ -104,7 +97,7 @@ internal sealed class Diagnostics
     {
         latest=null;learning="";learningUntil=0;
         Agreed=Compared=UnknownCount=0;
-        Interlocked.Exchange(ref recentMs,-1);
+        timing.Reset();
     }
     public void Log(string text)
     {

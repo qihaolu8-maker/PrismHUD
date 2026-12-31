@@ -26,7 +26,7 @@ internal sealed partial class Bridge
     internal string PlanHint="";
     internal int StoppedMode;
     internal bool ModelLoading;
-    internal ulong ModelWaitMs;
+    internal ulong ModelWaitMs,InferenceMs;
     internal PilotSignal Signal=new(PilotLight.Ready,"仅建议");
     internal Choice Lead,RunnerUp;
     bool PairCurrent(){
@@ -141,6 +141,7 @@ internal sealed partial class Bridge
             $"参考第 {route.Stops[0].Col+1} 列 · {route.Line}";
         return new Situation(intent,location,ShowWin?Win:null,Forecast,actions,target,number,gold,price,Keys[0],Keys[1]){
             StoppedMode=StoppedMode,Rechecking=check,Loading=loading,LoadMs=ModelWaitMs,Latency=Stats.Latency,
+            InferenceMs=InferenceMs,
             Tactic=tactic,Journey=note,
             Signal=Signal,Theme=Display.Theme,HandSlot=slot,Potion=potion?cue.Value.Tag:"",
             ProtectedEvent=screen is NEventRoom && AdvisorCompat.Events?.Fixed!=null,

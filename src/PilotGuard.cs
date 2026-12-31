@@ -33,6 +33,7 @@ internal static class PilotGuard
     static object messageScreen;
     static ReadPoint stoppedAt;
     internal static bool InSettings;
+    internal static string LastPause {get;private set;}="";
     internal static bool Failed;
     internal static string Notice => Time.GetTicksMsec()<expires &&
         ReferenceEquals(messageScreen,Current)?message:"";
@@ -116,6 +117,8 @@ internal static class PilotGuard
 
     internal static void Reset()
     {
+        ui.ResetPulse();
+        LastPause="";
         reserve=null;
         Watch.Reset();
         ui.Policy.ClearWait();
@@ -132,6 +135,7 @@ internal static class PilotGuard
 
     internal static void Halt(string text)
     {
+        ui.ResetPulse();
         reserve=null;
         var pending=Confirmation.Pending?.Brief;
         Watch.Reset();
@@ -139,6 +143,7 @@ internal static class PilotGuard
         Confirmation.Clear();
         ui.StopForManual();
         if(text.Length==0)return;
+        if(!InSettings && text!="打开控制中心，接管已暂停")LastPause=text;
         message=text;
         messageScreen=Current;
         expires=Time.GetTicksMsec()+6500;
@@ -185,7 +190,7 @@ internal static class PilotGuard
     static void AfterInput(InputEvent __0)
     {
         if(__0 is not InputEventKey {Pressed:true,Echo:false})return;
-        if(!ui.Driving){reserve=null;Watch.Reset();Confirmation.Clear();return;}
+        if(!ui.Driving){ui.ResetPulse();reserve=null;Watch.Reset();Confirmation.Clear();return;}
         if(Locked)Halt("");
         else expires=0;
     }
@@ -357,6 +362,10 @@ internal static class PilotGuard
             bool askEnd=holding && end && !reserve.PassedCard;
             if(askEnd && rule==Rule.Auto)rule=Rule.Ask;
             string caution=FoulGuard.Caution(__0,action);
+            if(caution==null && !rescue && ui.Solo && ui.Policy.Guard && rule!=Rule.Manual &&
+               __1.Kind==DecisionKind.Combat && action.Kind==ActionKind.UsePotion &&
+               PotionEconomy.Evaluate(__0,action,ui.CurrentThreat(__0)) is {Ask:true} opinion)
+                caution=opinion.Reason;
             if((rescue || planAsk!=null || caution!=null) && rule==Rule.Auto)rule=Rule.Ask;
             if(AdvisorCompat.Events is { } protection && __1.Kind==DecisionKind.Event)
                 rule=protection.Protect(rule);
@@ -372,6 +381,7 @@ internal static class PilotGuard
             if(rule==Rule.Auto)
             {
                 if(!Confirmation.Waiting){
+                    if(!ui.PulsePermit(__0,__1,action))return false;
                     if(original!=__2 || end && live.PracticeTurns>0)
                         ui.Journal.Note("自动放行",ui.DescribeGate(__0,__1,original,__2,kind,live));
                     if(holding && action.Kind==ActionKind.PlayCard)reserve.PassedCard=true;
@@ -392,6 +402,7 @@ internal static class PilotGuard
                 bottleSlot,action.Kind==ActionKind.DiscardPotion){
                     Brief=brief,CanReserve=bottleSlot>=0 && !rescue && OfferReserve(__0,__1)};
             if(!Confirmation.Request(stamp,stamp.Prompt(kind,Bridge.Clean(action.Label)),Time.GetTicksMsec()))return false;
+            ui.ResetPulse();
             ui.Journal.Note("确认放行",stamp.Brief);
             if(holding && action.Kind==ActionKind.PlayCard)reserve.PassedCard=true;
             Watch.Issued(__1,frame);

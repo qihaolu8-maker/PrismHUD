@@ -50,6 +50,7 @@ internal enum Channel { Battle, Cards, Route, Buy, Potion, Relic, Event, Camp, L
 internal enum Rule { Manual, Ask, Auto }
 internal enum Preset { Auto, Careful, Assist, Learn, Custom }
 internal enum LayoutMode { Smart, Fixed, Strip }
+internal readonly record struct PotionOpinion(string Reason,bool Ask);
 
 internal sealed class Policy
 {

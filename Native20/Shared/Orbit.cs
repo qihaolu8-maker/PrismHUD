@@ -228,6 +228,7 @@ internal sealed partial class Skin
         d.T(state,cut+23,mid,stateWidth,14,color,Typeface.Bold,-1);
         string detail;
         if(s.Loading)detail=s.LoadMs>=5000?"正在初始化":"请稍候";
+        else if(s.InferenceMs>=300 && !s.Guarded)detail=$"推理 {s.InferenceMs/1000d:0.0} 秒";
         else if(s.Intent==Intent.Shop && s.Price is int cost && cost<=s.Gold)detail=$"买后剩 {s.Gold-cost} 金";
         else if(s.SelfHitPreview && s.ForecastEnabled)detail="估损未计自伤";
         else if(s.Battle && s.ForecastEnabled && s.Hit.PlayerTurn)

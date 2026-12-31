@@ -132,7 +132,14 @@ namespace PrismHUD {
     internal class NeowGuard:EventSafety {public static bool Skip(Choice a)=>false;}
     internal class BloomGuard:EventSafety {}
     internal static class AdvisorCompat {public static EventSafety Events;public static bool NeowFiltered,BloomPaused;}
+    internal static class PotionEconomy {
+        internal static PotionOpinion? Next;
+        internal static PotionOpinion? Evaluate(Player p,Choice c,Threat t)=>Next;
+    }
     internal partial class Bridge {
+        internal bool PulsePermit(Player p,Decision d,Choice a)=>!Stalled;
+        internal bool Stalled;
+        internal void ResetPulse(){Stalled=false;}
         public bool Driving=true,FullActive,UnsafeSave,NativeRequired,Visible=true;
         public bool Solo=true,InCombat=true,Thinking,SaveProblem,AwaitingScreen,Rescue;
         public int TacticClears;

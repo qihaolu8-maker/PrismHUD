@@ -35,6 +35,7 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal bool Rechecking {get;init;}
     internal bool Loading {get;init;}
     internal ulong LoadMs {get;init;}
+    internal ulong InferenceMs {get;init;}
     internal string Latency {get;init;}="";
     internal bool Compare {get;init;}
     internal bool Route {get;init;}

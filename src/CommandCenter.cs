@@ -40,7 +40,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite=>814,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite=>814,Page.Monitor=>816,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -418,26 +418,52 @@ internal sealed partial class View
     void MonitorPage()
     {
         var s=b.Stats;
+        var latency=s.Timing;
+        var links=LinkHealth.Inspect(b.Keys[0],b.Keys[1]);
         void Item(int i,string label,string value,Color ink)
         {
-            float y=124+32*i;
+            float y=198+28*i;
             Text(label,21,y,111,15,Muted);
             Text(value,133,y,W-157,15,ink,heavy,HorizontalAlignment.Right);
-            Rect(19,y+16,W-38,1,Edge);
+            Rect(19,y+14,W-38,1,Edge);
         }
+        void Metric(int i,string title,string value,Color color){
+            float step=(W-26)/3,x=16+i*step;
+            Box(new(x,110,step-6,61),new("0B2332"),Edge,5);
+            Text(title,x+4,126,step-14,13,Muted,sans,HorizontalAlignment.Center);
+            Text(value,x+4,150,step-14,20,color,heavy,HorizontalAlignment.Center);
+        }
+        Metric(0,"最近推理",latency.Count==0?"未采集":$"{latency.RecentMs} ms",Mint);
+        Metric(1,"中位数",latency.Count==0?"—":$"{latency.MedianMs:0.#} ms",White);
+        Metric(2,"P95 · "+latency.Count+" 次",latency.Count==0?"—":$"{latency.P95Ms} ms",Aqua);
         bool ready=AdvisorCompat.Ready && PilotGuard.Installed && !PilotGuard.Failed;
-        Item(0,"接管保护",ready?"已挂接":"异常 · 禁用接管",ready?Mint:Red);
-        Item(1,"推理进程",s.Loaded?b.Family=="MANUAL"||b.Family=="BLITZ"?"模型已加载":b.Family:s.Worker?"进程就绪":"未就绪",s.Loaded?Mint:Amber);
-        Item(2,"上次回包",s.Latency,White);
+        Item(0,"推理进程",b.ModelLoading?$"初始化 · {b.ModelWaitMs/1000d:0.0} 秒":b.Thinking?$"推理中 · {b.InferenceMs/1000d:0.0} 秒":
+            s.Loaded?b.Family is "MANUAL" or "BLITZ" or "RULES"?"模型已加载":b.Family:s.Worker?"进程就绪":"未就绪",s.Loaded?Mint:Amber);
+        Item(1,"接管保护",!ready?"异常 · 禁用接管":b.PulseRefreshing?"重读局面 · 未提交":"已挂接 · 重复动作最多重算一次",ready?Mint:Red);
+        Item(2,"最近保护暂停",PilotGuard.LastPause.Length>0?PilotGuard.LastPause:"本局暂无",PilotGuard.LastPause.Length>0?Amber:Muted);
         Item(3,"存档保护",s.SaveProblem?"原模组告警":"未收到告警",s.SaveProblem?Red:Mint);
-        Item(4,"兼容状态",b.Guide!=null?"遗物规则 · 手动":b.Manual.Length>0?"需手动核验":b.Shop!=null?"极速商店 · 手动":AdvisorCompat.IsBoss?"Boss 宝箱 · 已校验":"常规界面",
+        Item(4,"当前界面",b.Guide!=null?"遗物规则 · 手动":b.Manual.Length>0?"需手动核验":b.Shop!=null?"极速商店 · 手动":AdvisorCompat.IsBoss?"Boss 宝箱 · 已校验":"常规界面",
             b.Manual.Length>0?Amber:White);
-        Item(5,"未知遗物",s.UnknownCount+" 次 · 本局",s.UnknownCount==0?White:Amber);
-        Item(6,"选择一致",s.Compared>0?$"{s.Agreed} / {s.Compared}":"待学习记录",White);
-        Chip(80,new Rect2(17,341,W-34,36),"本地模型核验   ·   "+s.ModelStatus,
+        Item(5,"本局记录",$"未知遗物 {s.UnknownCount} 次   ·   选择一致 "+(s.Compared>0?$"{s.Agreed} / {s.Compared}":"待记录"),White);
+        Chip(80,new Rect2(17,365,W-34,36),"本地模型核验   ·   "+s.ModelStatus,
             !s.Checking,"仅校验本机六份 SpireNet 权重，不下载或改写文件",s.BadModels?Red:null);
+        Text("模组联动",18,429,112,16,White,heavy);
+        Text("已识别的快捷键",152,429,W-174,14,Muted,sans,HorizontalAlignment.Right);
+        float split=W*.41f;
+        for(int i=0;i<links.Rows.Length;i++){
+            var row=links.Rows[i];float y=463+31*i;
+            if(row.Problem)Rect(17,y-14,W-34,28,new("35271E"));
+            Text(W<460 && row.Name=="AlphaDefectAdvisor"?"AI 接管":row.Name,22,y,split-26,15,White,heavy);
+            Text(row.Status,split,y,90,14,row.Problem?Amber:row.Status=="接口匹配"?Mint:Muted);
+            Text(row.Keys,split+90,y,W-split-112,14,White,sans,HorizontalAlignment.Right);
+        }
+        bool conflict=links.Conflicts.Length>0;
+        Box(new(17,581,W-34,53),new(conflict?"2F251E":"0C2330"),conflict?Amber:Edge,5);
+        Text(conflict?"同键冲突  ·  "+links.Conflicts[0]:"已识别按键中没有重复绑定",26,597,W-52,15,conflict?Amber:Mint,heavy);
+        Text(conflict?(links.Conflicts.Length>1?string.Join("；",links.Conflicts,1,links.Conflicts.Length-1):
+            "可用战术条点按接管，或在对应模组内改键。"):"仅检查已知接口，不修改设置。",26,618,W-52,14,White);
         string[] items=s.Recent;
-        Text("最近记录",18,396,W-36,14,Muted);
-        for(int i=0;i<Math.Min(3,items.Length);i++)Text(items[i],19,419+i*22,W-38,14,White);
+        Text("最近记录",18,657,W-36,14,Muted);
+        for(int i=0;i<Math.Min(3,items.Length);i++)Text(items[i],19,680+i*23,W-38,14,White);
     }
 }

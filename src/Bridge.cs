@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("3.10.0.0")]
+[assembly: AssemblyVersion("3.11.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -171,7 +171,8 @@ internal sealed partial class Bridge
     internal readonly LastVictory Victories;
     internal FightRecap? PriorFight=>Victories.Read();
     internal Threat Forecast=Threat.Waiting;
-    ulong nextRead,loadingSince;
+    ulong nextRead,loadingSince,inferenceSince;
+    Task inference;
     internal object Controller=>controller;
     internal bool FullActive=>(bool)Value(full,"Active");
     internal bool Driving=>FullActive || (bool)Value(pilot,"Active");
@@ -359,11 +360,15 @@ internal sealed partial class Bridge
         Solo=RunManager.Instance.IsSingleplayerOrFakeMultiplayer;
         InCombat=CombatManager.Instance.IsInProgress;
         ModelLoading=Value(controller,"preparing") is Task {IsCompleted:false};
-        Thinking=Value(controller,"pending") is Task {IsCompleted:false} || ModelLoading;
+        var active=Value(controller,"pending") is Task {IsCompleted:false} task?task:null;
+        if(!ReferenceEquals(active,inference)){inference=active;inferenceSince=now;}
+        InferenceMs=active==null?0:now-inferenceSince;
+        Thinking=active!=null || ModelLoading;
         if(!ModelLoading)loadingSince=0;
         else if(loadingSince==0)loadingSince=now;
         ModelWaitMs=ModelLoading?now-loadingSince:0;
         AwaitingScreen=PilotGuard.Moving || PilotGuard.Watch.Waiting;
+        PulseStep(now);
         var combatRoom=InCombat?MegaCrit.Sts2.Core.Nodes.Rooms.NCombatRoom.Instance:null;
         var end=combatRoom?.Ui?.EndTurnButton;
         EndBounds=Live(end)?Bounds(end):default;
@@ -416,6 +421,7 @@ internal sealed partial class Bridge
         Context=family>0?text[..family].Trim():text;
         if(AdvisorCompat.IsBoss && (Context.Contains("宝箱") || Context.Contains("Treasure"))) Context="Boss 遗物宝箱";
         if(ShowEventRule()){scoresSeen=null;previous=previousOthers=null;return;}
+        if(ShowPulse())return;
         if(PilotGuard.KeepingPotions && (Thinking || AwaitingScreen ||
            Value(Value(controller,"visuals"),"previous") is Sts2Headless.Choice {
                Kind:Sts2Headless.ActionKind.UsePotion or Sts2Headless.ActionKind.DiscardPotion})){
@@ -447,7 +453,7 @@ internal sealed partial class Bridge
                 return;
             }
         }
-        ReadBottleWarning();
+        ReadBottleWarning(now);
         if(ReferenceEquals(scoresSeen,scores) && previous==primary && previousOthers==alternatives) return;
         Collect(primary,alternatives,scores);
         previous=primary;
