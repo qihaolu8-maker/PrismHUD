@@ -125,7 +125,7 @@ internal sealed partial class View
     void SuitePress(int id)
     {
         if(page!=Page.Suite || !PilotGuard.InSettings || !Surface.Visible)return;
-        if(id!=156)restart.Cancel();
+        if(id is not (156 or 270))restart.Cancel();
         if(id==200 || meterEditor){
             switch(id){
                 case 200:meterEditor=true;break;
@@ -157,7 +157,16 @@ internal sealed partial class View
         }else if(id==154 && restartStatus.Ready && !restartStatus.Armed){
             restart.Arm(b);
         }else if(id==156 && restartStatus.Armed){
+            b.CancelHandoff();
             if(restart.Confirm(b)){CloseSuite();return;}
+        }else if(id==270 && restartStatus.Armed){
+            // A different confirmation: never downgrade a rejected combined
+            // action to a plain reload and never infer consent from a key.
+            if(b.PrepareHandoff() && restart.Confirm(b)){
+                b.BeginHandoff(restart.LastRequest);
+                CloseSuite();return;
+            }
+            restart.Cancel();b.CancelHandoff();
         }
         suiteAt=0;RefreshSuite(Time.GetTicksMsec());
         Surface.QueueRedraw();
@@ -242,7 +251,10 @@ internal sealed partial class View
             Text(status.Shortcut??"",x+1,678,w-side-12,15,Muted);
             ButtonOrNote(154,new R(W-16-side,657,side,42),"重启房间…",status.Ready,Amber);
         }
-        Text(status.Armed?"6 秒内未确认则取消 · 不会自动重开":"仅限单人 · 面板重开需再次确认",
+        if(status.Armed && b.CanOfferHandoff())
+            Chip(270,new R(x,708,w,37),$"确认重开并续战 {b.Keys[1]} · 仅一次",false,
+                "将丢失本房进度。仅核实同一开场后恢复战斗接管；续战前可点击或按键取消。",Amber);
+        else Text(status.Armed?"6 秒内未确认则取消 · 不会自动重开":"仅限单人 · 面板重开需再次确认",
              x,728,w,14,Muted,sans,HorizontalAlignment.Center);
     }
 

@@ -18,7 +18,21 @@ internal sealed partial class Bridge
     static int Power(Creature actor,string key)=>
         actor.Powers.FirstOrDefault(x=>x.Id.Entry==key)?.Amount??0;
 
-    TurnStudy PlanTurn(Player p,NCombatRoom room,Decision d,Threat live,bool preview,int firstOnly=-1)
+    sealed record TurnInput(Threat Hit,int Stars,List<HandStep> Actions,int Limit)
+    {
+        internal TurnStudy Study(int firstOnly=-1)=>new(Hit,Hit.Turn,Stars,Actions,Limit,firstOnly);
+        internal BranchSearch Explore()=>BranchSearch.Build(Hit,Stars,Actions,Limit);
+    }
+
+    TurnStudy PlanTurn(Player p,NCombatRoom room,Decision d,Threat live,bool preview,int firstOnly=-1)=>
+        ReadTurn(p,room,d,live,preview,firstOnly)?.Study(firstOnly);
+
+    internal BranchSearch ExploreTurn(Player p,NCombatRoom room,Decision d,Threat live)=>
+        ReadTurn(p,room,d,live,true)?.Explore();
+
+    // Snapshot once per comparison: do not evaluate game cost hooks twice
+    // or rerun the three-step DFS just to obtain candidates for the UI.
+    TurnInput ReadTurn(Player p,NCombatRoom room,Decision d,Threat live,bool preview,int firstOnly=-1)
     {
         var hand=p.PlayerCombatState;
         var hero=p.Creature;
@@ -96,6 +110,6 @@ internal sealed partial class Bridge
                 Hits:hits,AppliesVulnerable:apply,Vulnerable:vulnerable,HpCost:Base("HpLoss"),Verified:verified,ChoiceIndex:i));
         }
         if(!preview && actions.Count>18)return null;
-        return new TurnStudy(live,live.Turn,hand.Stars,actions,ModFacts.CardPlaysLeft(p),firstOnly);
+        return new(live,hand.Stars,actions,ModFacts.CardPlaysLeft(p));
     }
 }

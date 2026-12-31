@@ -25,6 +25,7 @@ internal sealed partial class Bridge
     static readonly FieldInfo RunStarted=typeof(RunManager).GetField("_startTime",
         BindingFlags.Instance|BindingFlags.NonPublic);
     readonly RematchPlan rematch=new();
+    Decision rerouted;
     readonly List<ReplayMove> played=new();
     readonly HashSet<ReplayMove> alternatives=new();
     readonly List<(WeakReference<Creature> Actor,string Slot)> targets=new();
@@ -144,6 +145,7 @@ internal sealed partial class Bridge
 
     void ResetObserved()
     {
+        rerouted=null;
         played.Clear();snapshots.Clear();targets.Clear();alternatives.Clear();verifiedCards.Clear();
         historyIndex=observedTurn=retryTurn=0;historyTail=null;retryNote="";retryUntil=0;
     }
@@ -182,6 +184,7 @@ internal sealed partial class Bridge
 
     internal void CompareRetry(Player player,Decision d,ReadPoint point)
     {
+        rerouted=null;
         if(d?.Kind!=DecisionKind.Combat || point.Screen is not NCombatRoom || point.Room is not CombatRoom room ||
            point.Moving || !ReferenceEquals(point.Player,player) || !ReferenceEquals(RunSession.State?.CurrentRoom,room))return;
         try{
@@ -259,6 +262,7 @@ internal sealed partial class Bridge
             RetryNotice($"换线 · 第{turn}回合 · 总第{played.Count+1}步避开{label}，{next}",turn,now,true);
             for(int i=verifiedCards.Count-1;i>=0;i--)
                 if(skip.Contains(verifiedCards[i].Move))d.Choices.RemoveAt(verifiedCards[i].Index);
+            rerouted=d;
         }catch(Exception e){RetryFault(e);}
     }
 

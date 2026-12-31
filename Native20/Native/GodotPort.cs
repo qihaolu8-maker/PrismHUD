@@ -97,6 +97,8 @@ internal sealed class Entry:IDisposable
         bar.AddChild(button);
     }
     void Cancel()=>pressed=false;
+    internal bool Hovering=>button.Visible && (pressed ||
+        new R(V.Zero,button.Size).HasPoint(button.GetLocalMousePosition()));
     void Input(InputEvent e)
     {
         if(e is not InputEventMouseButton {ButtonIndex:MouseButton.Left} left)return;

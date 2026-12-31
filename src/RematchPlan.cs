@@ -47,6 +47,28 @@ internal sealed class RematchPlan
     internal bool Armed=>pending!=null;
     internal bool CanRestart(ulong now)=>Armed && now<=expires;
     internal bool Active=>fight.HasValue;
+    internal FightKey? Opening=>fight;
+    // Identity-only receipts, scoped to this in-memory attempt. Matching
+    // never follows merely from a completed restart task or encounter name.
+    internal object PendingTicket=>pending;
+    internal object MatchedTicket {get;private set;}
+    internal bool CanExplore{
+        get{
+            if(pending==null)return false;
+            var node=root;
+            for(int i=0;i<pending.Played.Length;i++){
+                if(pending.States.TryGetValue(i,out var fork)){
+                    foreach(var candidate in fork.Options){
+                        if(candidate==pending.Played[i])continue;
+                        if(node==null || !node.Visits.Exists(r=>r.Played[i]==candidate &&
+                            r.States.TryGetValue(i,out var seen) && seen.Same(fork)))return true;
+                    }
+                }
+                if(node!=null)node.Next.TryGetValue(pending.Played[i],out node);
+            }
+            return false;
+        }
+    }
 
     void IndexRoutes()
     {
@@ -83,6 +105,7 @@ internal sealed class RematchPlan
         RetryStart result=RetryStart.NewRoom;
         if(Armed && fight is FightKey old && start is FightKey next && (old with {Opening=next.Opening})==next)
             result=!CanRestart(now)?RetryStart.Expired:old!=next?RetryStart.OpeningChanged:RetryStart.Matched;
+        MatchedTicket=result==RetryStart.Matched?pending:null;
         if(result==RetryStart.Matched){
             int index=lost.FindIndex(r=>r.Played.AsSpan().SequenceEqual(pending.Played) &&
                 r.States.Count==pending.States.Count && r.States.All(item=>

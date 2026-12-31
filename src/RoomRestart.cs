@@ -67,6 +67,7 @@ internal sealed class RoomRestart
     string notice;
     bool sending;
     Task request;
+    internal Task LastRequest=>request;
     WeakReference<CombatState> prior;
 
     void Bind()

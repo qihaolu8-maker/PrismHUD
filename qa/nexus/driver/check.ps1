@@ -2,6 +2,6 @@
 # validation against disposable game objects. No native initialization.
 $ErrorActionPreference='Stop'
 $src=(Resolve-Path "$PSScriptRoot\..\..\..\src").Path
-$files='TacticalCore','Projection','PilotWatch','TurnStudy','TacticalChoice','BattlePlanner','TacticalHook','BossScoring'
+$files='TacticalCore','Projection','PilotWatch','TurnStudy','BranchSearch','TacticalChoice','BattlePlanner','TacticalHook','BossScoring'
 Add-Type -Path (@($files|%{"$src\$_.cs"}) + "$PSScriptRoot\Cases.cs")
 "Tactical decision path: $([PrismHUD.DecisionProbe]::Run()) assertions"

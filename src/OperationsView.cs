@@ -25,6 +25,7 @@ internal sealed partial class View
         bool open=page==Page.Expedition;
         b.ReadBuild(now,open||page==Page.Deck,!settingsOpen&&buildHints);
         b.ReadOperations(now,open);
+        b.UpdateAdaptive(now,page==Page.Study && fieldTab==4);
         if(!open){operationsIndex=0;ownedGear=false;}
     }
     void OperationPress(int id){

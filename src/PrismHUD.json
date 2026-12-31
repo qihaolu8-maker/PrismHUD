@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 3.14.0 · 窗口与复盘",
+  "name": "棱镜 4.0.0 · 自适应战术",
   "author": "Prism HUD",
-  "description": "自定义伤害窗的位置和大小，独立调整主题与透明度。新增对局报告、手动检查更新和离线回退工具入口。",
-  "version": "3.14.0",
+  "description": "单行商店建议自动避让读牌区。新增多分支推演、模组机制核对和同房换线，手动确认重开后可选择仅续战一次。",
+  "version": "4.0.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

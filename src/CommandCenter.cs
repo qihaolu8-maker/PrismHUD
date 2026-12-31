@@ -161,6 +161,7 @@ internal sealed partial class View
         }
         if(page==Page.Home && target!=Page.Home)
         {
+            b.CancelHandoff();
             PilotGuard.InSettings=true;
             StopActorLight();
             beacon.Visible=false;
@@ -189,9 +190,9 @@ internal sealed partial class View
         if(id==162){ShowPage(Page.Expedition);return;}
         if(page==Page.Expedition && id>=163){OperationPress(id);return;}
         if(id==148){ShowPage(Page.Suite);return;}
-        if(page==Page.Suite && id is >=149 and <=158 or >=200 and <=219){SuitePress(id);return;}
+        if(page==Page.Suite && id is >=149 and <=158 or >=200 and <=219 or 270){SuitePress(id);return;}
         if(id==118){EnterField();return;}
-        if(page==Page.Study && id is >=120 and <=139 or >=159 and <=161 or >=220 and <=229){FieldPress(id);return;}
+        if(page==Page.Study && id is >=120 and <=139 or >=159 and <=161 or >=220 and <=229 or >=260 and <=269){FieldPress(id);return;}
         if(page==Page.Deck && id is >=110 and <=115){
             if(id<=112){buildTab=id-110;offerPage=0;}
             else if(id==113){buildHints=!buildHints;Save();}

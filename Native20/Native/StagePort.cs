@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using Sts2Headless;
 using V=Godot.Vector2;
 using R=Godot.Rect2;
@@ -34,6 +35,8 @@ internal sealed partial class StagePort:IDisposable
     R health;
     R rail;
     bool useFallback,showRail;
+    readonly ShopLane shopLane=new();
+    bool shopLine;
     float scale=1,railY=81,railFloor;
     int? originalLayer;
     int held=-1,hover=-1;
@@ -109,7 +112,8 @@ internal sealed partial class StagePort:IDisposable
                     entry??=CreateEntry(top);
                     entry.Place(frame,local);
                     useFallback=false;
-                    fallback.Hide();return;
+                    if(!shopLine)fallback.Hide();
+                    return;
                 }
             }
         }
@@ -147,8 +151,11 @@ internal sealed partial class StagePort:IDisposable
         if(area.X<480 || area.Y<270 || scene==null || data==null)return false;
         if(!ReferenceEquals(screen,scene)||subpage!=child||desk.Visible!=modal||desk.Size!=area)
             Cancel();
-        if(!ReferenceEquals(screen,scene)||desk.Size!=area)railFloor=0;
+        if(!ReferenceEquals(screen,scene)||desk.Size!=area){
+            railFloor=0;shopLane.Reset();fallback.Hide();
+        }
         screen=scene;frame=data;subpage=child;
+        shopLine=frame.Intent==Intent.Shop && scene is NMerchantInventory;
         stage.Palette(frame.Theme);center.Palette(frame.Theme);
         scale=Layout.Scale(area);world.Size=desk.Size=area;
         ModalLayer(modal);
@@ -168,6 +175,11 @@ internal sealed partial class StagePort:IDisposable
             // Keep the pinned recommendation and its layout reservation intact.
             showRail=urgent || !style.HintsOnly;
             world.Modulate=new Color(1,1,1,urgent?1:style.Opacity);
+            if(shopLine){
+                ShopLayout((NMerchantInventory)scene,area);
+                world.QueueRedraw();
+                return true;
+            }
             float k=scale*style.Zoom;
             V size=new(Skin.RailWidth(frame)*k,Skin.RailHeight(frame)*k);
             rail=style.Place(area,railY*scale,size,bridge.Windows);
@@ -187,6 +199,25 @@ internal sealed partial class StagePort:IDisposable
         return true;
     }
 
+    void ShopLayout(NMerchantInventory shop,V area)
+    {
+        fullPad.Hide();battlePad.Hide();
+        var items=shopLane.Obstacles;items.Clear();
+        foreach(var block in bridge.Windows)
+            items.Add(new(block.Position.X,block.Position.Y,block.Size.X,block.Size.Y));
+        bool unknown;
+        try{unknown=Bridge.ShopObstacles(shop,items);}
+        catch(Exception){unknown=true;} // A retiring control must not disable the rest of the HUD.
+        shopLane.Arrange(area.X,area.Y,railY*scale,scale,bridge.Display.Zoom,bridge.Display.Position.X,
+            !showRail,useFallback,unknown,fallback.Hovering,Time.GetTicksMsec());
+        static R Rect(ShopBox box)=>new(box.X,box.Y,box.W,box.H);
+        showRail=shopLane.Visible;
+        rail=Rect(shopLane.Strip);
+        var icon=Rect(shopLane.Badge);
+        bridge.RailFootprint=showRail?rail:icon;
+        if(icon.HasArea())fallback.Place(frame,icon);else fallback.Hide();
+    }
+
     void WorldDraw()
     {
         if(frame==null)return;
@@ -198,7 +229,8 @@ internal sealed partial class StagePort:IDisposable
                 worldInk.Begin(rail.Position,k);
                 stage.FullPad=fullPad.State;
                 stage.BattlePad=battlePad.State;
-                stage.Rail(frame,Skin.RailWidth(frame)/2,0,true);
+                if(shopLine)stage.ShopRibbon(frame);
+                else stage.Rail(frame,Skin.RailWidth(frame)/2,0,true);
                 fullPad.Drawn();battlePad.Drawn();
             }
             world.DrawSetTransform(V.Zero,0,V.One*scale);
@@ -242,6 +274,7 @@ internal sealed partial class StagePort:IDisposable
 
     internal void Hide()
     {
+        shopLane.Reset();
         ModalLayer(false);
         fullPad.Hide();battlePad.Hide();
         bridge.RailFootprint=default;

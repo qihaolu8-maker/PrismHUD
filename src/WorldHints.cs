@@ -127,6 +127,51 @@ internal sealed partial class Bridge
     static readonly FieldInfo TipOwners=typeof(NHoverTipSet).GetField("_activeHoverTips",
         BindingFlags.Static|BindingFlags.NonPublic);
     static Dictionary<Control,NHoverTipSet> openTips;
+    // Do not depend on a product cue: "leave shop" has no anchor. The
+    // tooltip owner and the preview can be two completely different cards.
+    internal static bool ShopObstacles(NMerchantInventory shop,List<Fusion.ShopBox> items)
+    {
+        bool unknown=false;
+        bool Add(Control c){
+            if(!Live(c) || c.IsQueuedForDeletion())return false;
+            var r=Bounds(c);
+            if(r.Size.X<3 || r.Size.Y<3)return false;
+            items.Add(new(r.Position.X,r.Position.Y,r.Size.X,r.Size.Y));
+            return true;
+        }
+        foreach(var slot in shop.GetAllSlots()){
+            if(!Live(slot) || slot.IsQueuedForDeletion())continue;
+            Add(slot.Hitbox);
+            Add(slot);
+            // Some shop layouts enlarge the card visual, but leave the
+            // purchase hitbox at its resting position. Only walk a hovered
+            // slot, never the whole shop or scene tree.
+            if(slot.Entry is MerchantCardEntry && Live(slot.Hitbox) &&
+               new Rect2(Vector2.Zero,slot.Hitbox.Size).HasPoint(slot.Hitbox.GetLocalMousePosition())){
+                int left=48;
+                void Inspect(Node node,int depth){
+                    foreach(var child in node.GetChildren()){
+                        if(--left<0){unknown=true;return;}
+                        if(child is NCard or NCardHolder)Add((Control)child);
+                        else if(depth>0 && !child.IsQueuedForDeletion())Inspect(child,depth-1);
+                    }
+                }
+                Inspect(slot,3);
+            }
+        }
+        var tips=TipOwners?.GetValue(null) as Dictionary<Control,NHoverTipSet>;
+        if(tips!=null)
+            foreach(var pair in tips){
+                var tip=pair.Value;
+                if(!Live(tip) || tip.IsQueuedForDeletion())continue;
+                Add(pair.Key);
+                bool sized=Add(tip);
+                foreach(var child in tip.GetChildren())
+                    if(child is Control text)sized|=Add(text);
+                unknown|=!sized;
+            }
+        return unknown;
+    }
     bool ReadingDetails()
     {
         if(choiceScreen is NCombatRoom room && room.Ui?.Hand is { } hand &&

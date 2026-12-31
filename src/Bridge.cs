@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("3.14.0.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -37,6 +37,7 @@ public static class Plugin
     static void Stop()
     {
         tree.ProcessFrame -= Tick;
+        source?.CancelHandoff();
         source?.Victories.Dispose();
         view?.Release();
         view = null;
@@ -93,6 +94,7 @@ public static class Plugin
             source.ObserveDefeat();
             if (!source.Layer.Visible)
             {
+                source.TickHandoff(now);
                 view.Suspend();
                 source.WarmAtMenu();
                 next = now + 160;
@@ -101,6 +103,7 @@ public static class Plugin
             // Hand exceptional states to the original panel, including copyable diagnostics.
             if (source.NativeRequired)
             {
+                source.CancelHandoff();
                 view.Suspend();
                 if(PilotGuard.Confirmation.Waiting)PilotGuard.Halt("诊断界面已接管，请手动处理");
                 view.Surface.Hide();
@@ -108,6 +111,7 @@ public static class Plugin
                 return;
             }
             source.Read();
+            source.TickHandoff(now);
             view.Refresh(now);
             source.Native.Hide();
         }
@@ -409,6 +413,7 @@ internal sealed partial class Bridge
         ShowWin=(bool)Value(settings,"ShowWinEstimate");
         Win=ShowWin ? (double?)Value(controller,"displayedWin") : null;
         Paused=pause.Visible?pause.Text:"";
+        if(Paused.Length==0 && HandoffStatus.Length>0)Paused=HandoffStatus;
         if(PilotGuard.Watch.Recovering)Paused="正在重新读取界面 · 未提交动作";
         if(Bloom!=null)Paused=Bloom.Reason;
         if(Solo && InCombat && Paused.Length==0 &&

@@ -68,15 +68,15 @@ namespace MegaCrit.Sts2.Core.Models {
         internal Unit Id=new("DEFEND_IRONCLAD");
         internal string Title=>Id.Entry;
         internal CardModel EnergyCost=>this;
-        internal int Canonical=1,BaseReplayCount,ExtraReplayThisTurn,Bonus;
+        internal int Canonical=1,BaseReplayCount,ExtraReplayThisTurn,Bonus,StarPrice,Reads;
         internal bool CostsX,HasStarCostX,Unknown;
         internal bool IsBasicStrikeOrDefend=true;
         internal object Affliction;
         internal CardType Type=CardType.Skill;
         internal TargetType TargetType;
         internal bool GainsBlock=>DynamicVars.ContainsKey("Block");
-        internal int GetStarCostWithModifiers()=>0;
-        internal int GetAmountToSpend()=>Canonical;
+        internal int GetStarCostWithModifiers()=>StarPrice;
+        internal int GetAmountToSpend(){Reads++;return Canonical;}
         internal Vars DynamicVars=new();
         internal Player Owner=RunSession.State;
     }
@@ -143,6 +143,10 @@ namespace PrismHUD {
         internal string PlanHint;
         internal double[] Scores;
         internal byte[] Frame;
+        internal bool Retry;
+        internal int RetryChecks;
+        internal bool RetryEligible(Player p,Decision menu){RetryChecks++;return Retry;}
+        internal TacticalChoice Selected=>selectedPlan?.Rank;
         internal object Value(object obj,string key)=>key switch{
             "lastScores"=>Scores,"lastBestIndex"=>0,"lastKey"=>this,"Frame"=>Frame,"Run"=>RunSession.State,
             _=>throw new Exception(key)};
@@ -221,6 +225,76 @@ namespace PrismHUD {
             Check((facts with{Guard=true}).Rate("RUNIC_DOME").Score<facts.Rate("RUNIC_DOME").Score,"dome / guard conflict");
             Check((facts with{MultiEnchanted=2}).Rate("PANDORAS_BOX").Score<facts.Rate("PANDORAS_BOX").Score,"keep stacked basics");
             Check((facts with{NoHeal=true}).Rate("FUSION_HAMMER").Score<facts.Rate("FUSION_HAMMER").Score,"camp conflict");
+            // With only one energy, two free guards cannot make an attack
+            // safe; three free guards can. The 4th step changes the result.
+            p.Cards.Clear();ui.Policy.Set(Preset.Auto);ui.Policy.Tactics=2;
+            p.Allowed=6;p.Creature.CurrentHp=20;
+            var foe=new Creature{CombatState=p.Creature.CombatState,CombatId=7};
+            p.Creature.CombatState.Enemies.Add(foe);
+            CardModel Guard(int cost,int amount)=>new(){Canonical=cost,DynamicVars=new(){{"Block",new("Block",amount)}}};
+            var main=Guard(1,8);
+            var attack=new CardModel{Type=CardType.Attack,Id=new("STRIKE_IRONCLAD"),
+                TargetType=TargetType.AnyEnemy,DynamicVars=new(){{"Damage",new("Damage",10)}}};
+            p.Cards.AddRange([main,attack,Guard(0,4),Guard(0,4),Guard(0,4)]);
+            Decision Options(){
+                PilotGuard.Scene.ActiveHolders=p.Cards.Select(c=>new Holder(c)).ToList();
+                var menu=new Decision{Choices=p.Cards.Select(c=>new Choice(ActionKind.PlayCard,c,
+                    c.TargetType==TargetType.AnyEnemy?foe:null)).ToList()};
+                menu.Choices.Add(end);return menu;
+            }
+            hit=hit with{Incoming=12};Prepare(hit);d=Options();
+            var raw=new[]{.48,.43,.02,.02,.02,.03};ui.Scores=raw.ToArray();
+            var evidence=d.Choices.ToArray();
+            var preview=ui.ExploreTurn(p,PilotGuard.Scene,d,hit);
+            Check(preview is {Truncated:false,Depth:4,Count:5} &&
+                preview.ForChoice(1) is {Remaining:20,Loss:0,Damage:10},"visible search in desk");
+            Check(ui.ExploreTurn(p,PilotGuard.Scene,d,hit with{Unreadable=1})==null,"unreadable in desk");
+            Check(Picks(d.Choices[0]) && ui.Selected==null,"ordinary turn keeps old search");
+            ui.Retry=true;
+            foreach(var c in p.Cards)c.Reads=0;
+            Check(Picks(d.Choices[1]) && ui.Selected is {Index:1,Rescue:false,Line.Steps.Length:4} &&
+                ui.Selected.Reason.Contains("同房换线"),"same room verified longer line");
+            Check(p.Cards.All(c=>c.Reads==1) && d.Choices.SequenceEqual(evidence) && raw.SequenceEqual(ui.Scores),
+                "one candidate scan, no menu or score changes");
+            index=0;
+            Check(ui.ValidateTactic(p,d,ref index,out rescue)&&index==1&&!rescue &&
+                p.Cards.All(c=>c.Reads==2),"only current first action, freshly checked");
+            void Revoke(Action change,string why){
+                Check(Picks(d.Choices[1]),"arm "+why);
+                change();int requested=0;
+                Check(!ui.ValidateTactic(p,d,ref requested,out _)&&requested==0,why);
+            }
+            Revoke(()=>ui.Retry=false,"fork expired");ui.Retry=true;
+            Revoke(()=>ui.Scores[1]=.425,"same score array edited");ui.Scores=raw.ToArray();
+            Revoke(()=>ui.Frame=Frame(hit),"new frame with same bytes");
+            Revoke(()=>d.Choices[^1]=end with{},"changed competing object");d=Options();
+            Revoke(()=>PilotGuard.Watch.Invalidate(),"observation revoked");
+            Revoke(()=>p.Allowed=3,"changed card limit");p.Allowed=6;
+            Revoke(()=>p.Cards[4].Unknown=true,"unknown modifier on fourth card");p.Cards[4].Unknown=false;
+            Revoke(()=>foe.IsHittable=false,"target no longer reachable");foe.IsHittable=true;
+            Revoke(()=>ui.Policy.Change(Channel.Battle,Rule.Manual),"changed control policy");ui.Policy.Set(Preset.Auto);
+            Revoke(()=>d.Choices.RemoveRange(1,d.Choices.Count-1),"menu collapsed before execution");d=Options();
+            Check(ui.ValidateTactic(p,new Decision{Choices=[end]},ref index,out _),"unrelated single-choice fast path");
+            ui.Scores=[.51,.40,.02,.02,.02,.03];Check(Picks(d.Choices[0]),"outside 10 points");
+            ui.Scores=raw.ToArray();ui.Policy.Set(Preset.Learn);Check(Picks(d.Choices[0]),"learning");
+            ui.Policy.Set(Preset.Assist);Check(Picks(d.Choices[0]),"manual");
+            ui.Policy.Set(Preset.Auto);ui.Policy.Guard=false;Check(Picks(d.Choices[0]),"disabled guard");
+            ui.Policy.Guard=true;ui.Policy.Tactics=1;Check(Picks(d.Choices[0]),"rescue only");
+            ui.Policy.Tactics=2;
+            attack.DynamicVars["Damage"]=new("Damage",4);Check(Picks(d.Choices[0]),"less than five damage");
+            attack.DynamicVars["Damage"]=new("Damage",5);Check(Picks(d.Choices[1]),"five damage threshold");
+            attack.StarPrice=p.Stars=1;Check(Picks(d.Choices[0]),"does not spend extra stars");attack.StarPrice=p.Stars=0;
+            main.Canonical=0;Check(Picks(d.Choices[0]),"free root does not lose to costlier equivalent");main.Canonical=1;
+            p.Cards.Add(new(){Type=CardType.Power});d=Options();
+            ui.Scores=[.48,.43,.02,.02,.02,.01,.02];
+            Check(Picks(d.Choices[0]),"unmodelled card cannot be discarded in retry comparison");
+            p.Cards.RemoveAt(5);d=Options();ui.Scores=raw.ToArray();
+            int previous=ui.RetryChecks;Prepare(hit with{HP=5,Incoming=19});
+            Check(Picks(d.Choices[0]) && ui.RetryChecks==previous,"no retry promotion on lethal forecast");
+            Prepare(hit);p.Allowed=10;
+            p.Cards.AddRange([Guard(0,1),Guard(0,1),Guard(0,1)]);
+            d=Options();ui.Scores=[.48,.43,.01,.01,.01,.01,.01,.01,.03];
+            Check(ui.ExploreTurn(p,PilotGuard.Scene,d,hit).Truncated && Picks(d.Choices[0]),"truncation is preview-only");
             return passed;
         }
     }

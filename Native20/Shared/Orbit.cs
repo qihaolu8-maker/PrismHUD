@@ -109,6 +109,34 @@ internal sealed partial class Skin
         return action;
     }
 
+    // In the shop the full comparison, basket, win estimate and controls
+    // belong to the command center, not a second row over the card titles.
+    internal void ShopRibbon(Situation s)
+    {
+        const float w=ShopLane.Width,mid=ShopLane.Height/2;
+        bool warn=s.Notice.Length>0,limit=!warn && s.Limit.Length>0;
+        string ink=warn||limit?Sun:Key;
+        d.Cut(new R(0,0,w,ShopLane.Height),warn||limit?"211E1BFB":"071420FB",warn||limit?"815E37":Edge,8,1.4f);
+        d.L(12,0,54,0,ink,2);
+        Icon(warn?Glyph.Warning:limit?Glyph.Lock:Glyph.Shop,new V(20,mid),ink,.82f);
+        d.T(warn?"注意":limit?"限制":RailLabel(s),37,mid,71,15,ink,Face,-1);
+        d.L(110,9,110,33,Edge);
+        bool cost=!warn && !limit && s.Price is int price && price>=0 && price<=s.Gold;
+        string action=warn?s.Notice:limit?s.Limit:MainLine(s);
+        bool scored=!warn && !s.Loading && s.HasPick && s.First.Probability is >=0 and <=1;
+        float end=scored?w-126:w-10;
+        if(cost){
+            end-=112;
+            d.T($"买后剩 {s.Gold-s.Price.Value} 金",end+1,mid,108,15,Sun,Face,1);
+        }
+        d.T(action,122,mid,end-124,warn||limit?15:18,Snow,Face,-1);
+        if(scored){
+            d.L(w-118,9,w-118,33,Edge);
+            d.T(s.Journey?.Changed==true?"原模型":"动作倾向",w-111,mid,54,12,Faint,Typeface.UI,-1);
+            d.T(s.First.Score,w-58,mid,50,16,Key,Typeface.Figure,1);
+        }
+    }
+
     void OrbitRail(Situation s,float cx,float y,bool dock)
     {
         float w=RailWidth(s),x=cx-w/2,right=x+w,mid=y+25;

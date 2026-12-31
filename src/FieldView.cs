@@ -35,8 +35,8 @@ internal sealed partial class Bridge
 internal sealed partial class View
 {
     int fieldTab,turnStyle,routePage,journalPage;
-    static readonly string[] fieldNames={"回合推演","路线规划","对局复盘","接管记录"};
-    static int FieldId(int tab)=>tab==3?136:120+tab;
+    static readonly string[] fieldNames={"回合推演","路线规划","对局复盘","接管记录","自适应"};
+    static int FieldId(int tab)=>tab switch{3=>136,4=>260,_=>120+tab};
     void EnterField()
     {
         fieldTab=b.Routes!=null?1:b.InCombat?0:2;routePage=reviewPage=journalPage=enemyPage=0;
@@ -45,6 +45,8 @@ internal sealed partial class View
     }
     void FieldPress(int id)
     {
+        if(id==260){fieldTab=4;Surface.QueueRedraw();return;}
+        if(id is >=261 and <=269){if(fieldTab==4)AdaptivePress(id);return;}
         if(id is >=220 and <=229){ReportPress(id);return;}
         if(id==159)compareTurn=!compareTurn;
         else if(id==160)enemyPage=Math.Max(0,enemyPage-1);
@@ -69,6 +71,7 @@ internal sealed partial class View
         if(fieldTab==1)RoutePage();
         if(fieldTab==2)ReviewPage();
         if(fieldTab==3)JournalPage();
+        if(fieldTab==4)DrawAdaptive();
     }
 
     void JournalPage()
