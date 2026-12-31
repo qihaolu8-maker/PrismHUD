@@ -48,7 +48,7 @@ internal sealed partial class View
         else if(id is >=123 and <=125)turnStyle=id-123;
         else if(id is >=126 and <=128){b.RouteStyle=id-126;routePage=0;Save();}
         else if(id==129||id==130)routePage=Math.Max(0,routePage+(id==129?-1:1));
-        else if(id==131||id==132){showPicks=id==132;highlights=false;reviewPage=0;}
+        else if(id is 131 or 132 or 139){showPicks=id==132;showVictory=id==139;highlights=false;reviewPage=0;}
         else if(id==133){highlights=!highlights;reviewPage=0;}
         else if(id==134||id==135)reviewPage=Math.Max(0,reviewPage+(id==134?-1:1));
         Surface.QueueRedraw();

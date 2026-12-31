@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("3.9.0.0")]
+[assembly: AssemblyVersion("3.10.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -37,6 +37,7 @@ public static class Plugin
     static void Stop()
     {
         tree.ProcessFrame -= Tick;
+        source?.Victories.Dispose();
         view?.Release();
         view = null;
         source = null;
@@ -84,6 +85,7 @@ public static class Plugin
                 source = new Bridge(layer);
                 view = new View(source);
                 AdvisorCompat.Install(source,layer.GetType().Assembly);
+                source.Victories.Attach();
                 GD.Print("[PrismHUD] attached · " + source.Version + " · " + source.Keys[0] + "/" + source.Keys[1]);
             }
             next = now + 45;
@@ -166,6 +168,8 @@ internal sealed partial class Bridge
     internal double? Win;
     internal readonly Policy Policy=new();
     internal readonly Diagnostics Stats;
+    internal readonly LastVictory Victories;
+    internal FightRecap? PriorFight=>Victories.Read();
     internal Threat Forecast=Threat.Waiting;
     ulong nextRead,loadingSince;
     internal object Controller=>controller;
@@ -192,6 +196,7 @@ internal sealed partial class Bridge
         dispatch = (Action<InputEvent>)Value(layer,"OnInput");
         controller = dispatch.Target;
         Stats=new Diagnostics(this,System.IO.Path.GetDirectoryName(controller.GetType().Assembly.Location));
+        Victories=new LastVictory(Stats.Issue);
         panel = Value(controller,"panel");
         pilot = Value(controller,"pilot");
         full = Value(controller,"full");

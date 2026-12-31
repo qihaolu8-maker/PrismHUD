@@ -19,3 +19,13 @@ internal readonly record struct DamageSummary(bool Ready,long Dealt,long Taken,l
 }
 
 internal enum CounterMode { Automatic, Always, Off }
+
+internal readonly record struct FightRecap(int Floor,DamageSummary Totals);
+
+// Runtime identity is checked by reference. This ticket is never persisted.
+internal readonly record struct RailTicket(int Index,bool Stop,int Chord,object Run,object Room,object Player,int Turn)
+{
+    internal bool Same(RailTicket other)=>Index==other.Index && Stop==other.Stop &&
+        Chord==other.Chord && Turn==other.Turn && ReferenceEquals(Run,other.Run) &&
+        ReferenceEquals(Room,other.Room) && ReferenceEquals(Player,other.Player);
+}

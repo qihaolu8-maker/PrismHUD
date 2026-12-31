@@ -7,14 +7,17 @@ namespace PrismHUD;
 internal sealed partial class View
 {
     int reviewPage;
-    bool showPicks,highlights;
+    bool showPicks,highlights,showVictory;
     void ReviewPage()
     {
         var book=b.Book;
         float w=(W-44)/3;
-        Chip(131,new R(16,160,w,33),"楼层轨迹",!showPicks);
-        Chip(132,new R(22+w,160,w,33),"AI 对照",showPicks,"仅显示原模组已报告的选择，不开启额外记录。");
-        Chip(133,new R(28+w*2,160,w,33),showPicks?"仅分歧":"关键楼层",highlights,
+        float tab=(W-50)/4;
+        Chip(131,new R(16,160,tab,33),"楼层轨迹",!showPicks&&!showVictory);
+        Chip(132,new R(22+tab,160,tab,33),"AI 对照",showPicks,"仅显示原模组已报告的选择，不开启额外记录。");
+        Chip(139,new R(28+tab*2,160,tab,33),"上场战斗",showVictory,"本局最近一次确认获胜的单人战斗，重开和放弃不计入。");
+        if(showVictory){VictoryPage();return;}
+        Chip(133,new R(34+tab*3,160,tab,33),showPicks?"仅分歧":"关键楼层",highlights,
             showPicks?"仅显示手动选择低于模型最高分的记录。并列最高不算分歧。":"受伤至少 10、精英、首领、花金币、删牌或升级的楼层。");
         void Stat(int index,string tag,string value,Color color){
             var left=16+(w+6)*index;
@@ -104,5 +107,38 @@ internal sealed partial class View
                 $"受伤 ≥ 10 点：{recent.HighLoss} 场    ·    用药 {recent.Potions} 次";
             Text(detail,21,675,W-42,14,recent.HighLoss>0?Amber:Muted,sans,HorizontalAlignment.Center);
         }
+    }
+
+    void VictoryPage()
+    {
+        if(b.PriorFight is not {Totals.Ready:true} last){
+            FieldEmpty("暂时没有完整的胜场记录","单人战斗获胜后在此查看 · 重开不计入");
+            return;
+        }
+        var d=last.Totals;
+        Text("本局最近胜场",17,224,W-202,18,Mint,heavy);
+        Text($"第 {last.Floor} 层   ·   {d.Turns} 回合",W-190,224,173,16,White,heavy,HorizontalAlignment.Right);
+        Box(new R(16,250,W-32,157),new("081F2A"),Aqua,8);
+        Text("实际输出",33,276,W/2-34,15,Muted);
+        Text(d.Amount(d.Dealt),31,317,W/2-33,38,Mint,numbers);
+        Text("回均输出",W/2,276,W/2-33,15,Muted,sans,HorizontalAlignment.Right);
+        Text(d.Mean,W/2,317,W/2-33,30,White,numbers,HorizontalAlignment.Right);
+        Color violet=new("C3ADFF");
+        Rect(33,352,W-66,6,d.Dealt>0?violet:Edge);
+        if(d.DirectShare>0)Rect(33,352,(W-66)*d.DirectShare,6,Mint);
+        Text("本人  "+d.Amount(d.PlayerDealt),33,380,W/2-38,16,Mint,heavy);
+        Text("宠物  "+d.Amount(d.PetDealt),W/2,380,W/2-33,16,violet,heavy,HorizontalAlignment.Right);
+        void Tile(int col,int row,string label,long value,Color color){
+            float w=(W-42)/2,x=16+col*(w+10),y=423+row*93;
+            Box(new R(x,y,w,83),new("0A1D29"),Edge,6);
+            Text(label,x+13,y+22,w-26,15,Muted);
+            Text(d.Amount(value),x+13,y+55,w-26,25,color,numbers);
+        }
+        Tile(0,0,"最高单击",d.PeakHit,Amber);
+        Tile(1,0,"过量伤害",d.Overkill,White);
+        Tile(0,1,"本人受伤",d.Taken,Red);
+        Tile(1,1,"格挡吸收",d.Blocked,Sky);
+        Text("实际输出不含过量；受伤包含自伤。",18,632,W-36,14,Muted,sans,HorizontalAlignment.Center);
+        Text("仅保留本局最近胜场，不写入存档。",18,657,W-36,14,Muted,sans,HorizontalAlignment.Center);
     }
 }
