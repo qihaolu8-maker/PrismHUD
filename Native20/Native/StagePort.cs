@@ -13,7 +13,7 @@ namespace PrismHUD.Fusion;
 
 // B owns static data (rail, HP and hub) on the HUD refresh cadence. The
 // existing non-blocking beacon continues to track cards/targets every frame.
-internal sealed class StagePort:IDisposable
+internal sealed partial class StagePort:IDisposable
 {
     readonly Bridge bridge;
     readonly Control world=new(){Name="PrismBattleReadout",MouseFilter=Control.MouseFilterEnum.Ignore,
@@ -49,6 +49,8 @@ internal sealed class StagePort:IDisposable
         stage=new Skin(worldInk,Style.Prism);center=new Skin(deskInk,Style.Prism);
         world.Draw+=WorldDraw;desk.Draw+=CenterDraw;desk.GuiInput+=Click;
         bridge.Layer.AddChild(world);
+        fullPad=new(this,0);
+        battlePad=new(this,1);
         bridge.Layer.AddChild(desk);
         bridge.Layer.MoveChild(desk,surface.GetIndex()); // Settings above the click shield.
         fallback=CreateEntry(bridge.Layer);
@@ -153,6 +155,7 @@ internal sealed class StagePort:IDisposable
         world.Visible=!modal;desk.Visible=modal;
         if(modal){
             bridge.RailFootprint=default;
+            fullPad.Hide();battlePad.Hide();
             fallback.Hide();entry?.Hide();
             desk.QueueRedraw();
         }else{
@@ -168,6 +171,9 @@ internal sealed class StagePort:IDisposable
             V size=new(Skin.RailWidth(frame)*k,Skin.RailHeight(frame)*k);
             rail=style.Place(area,railY*scale,size,bridge.Windows);
             bridge.RailFootprint=showRail?rail:default;
+            if(showRail && !style.HintsOnly && style.RailButtons){
+                fullPad.Place(k);battlePad.Place(k);
+            }else{fullPad.Hide();battlePad.Hide();}
             if(useFallback){
                 float side=46*scale;
                 V p=new(rail.End.X+8,rail.Position.Y);
@@ -189,7 +195,10 @@ internal sealed class StagePort:IDisposable
             if(showRail){
                 var k=scale*bridge.Display.Zoom;
                 worldInk.Begin(rail.Position,k);
+                stage.FullPad=fullPad.State;
+                stage.BattlePad=battlePad.State;
                 stage.Rail(frame,Skin.RailWidth(frame)/2,0,true);
+                fullPad.Drawn();battlePad.Drawn();
             }
             world.DrawSetTransform(V.Zero,0,V.One*scale);
             if(!frame.Battle || !frame.ForecastEnabled || !frame.Hit.PlayerTurn)return;
@@ -211,7 +220,7 @@ internal sealed class StagePort:IDisposable
         finally{desk.DrawSetTransform(V.Zero);}
     }
 
-    internal void Cancel(){held=hover=-1;}
+    internal void Cancel(){held=hover=-1;fullPad.Cancel();battlePad.Cancel();}
     void Click(InputEvent e)
     {
         if(!desk.Visible||frame==null)return;
@@ -233,6 +242,7 @@ internal sealed class StagePort:IDisposable
     internal void Hide()
     {
         ModalLayer(false);
+        fullPad.Hide();battlePad.Hide();
         bridge.RailFootprint=default;
         Cancel();frame=null;screen=null;
         playerNode=null;hp=null;
@@ -244,6 +254,7 @@ internal sealed class StagePort:IDisposable
     public void Dispose()
     {
         Hide();entry?.Dispose();fallback.Dispose();
+        fullPad.Dispose();battlePad.Dispose();
         if(GodotObject.IsInstanceValid(world)){world.Draw-=WorldDraw;world.QueueFree();}
         if(GodotObject.IsInstanceValid(desk)){desk.GuiInput-=Click;desk.Draw-=CenterDraw;desk.QueueFree();}
         worldInk.Dispose();deskInk.Dispose();

@@ -22,6 +22,7 @@ internal sealed partial class View
         p.Opacity=Setting("rail_opacity",1,.55f,1,"display");
         p.Position=new(Setting("rail_x",.5f,0,1,"display"),Setting("rail_y",0,0,1,"display"));
         p.HintsOnly=prefs.GetValue("display","hints_only",false).AsBool();
+        p.RailButtons=prefs.GetValue("display","rail_buttons",false).AsBool();
         p.Compare=!p.HintsOnly&&prefs.GetValue("display","close_picks",false).AsBool();
         for(int i=0;i<p.Intensity.Length;i++)p.Intensity[i]=Math.Clamp(Number("strength_"+IntensityKeys[i],-1),-1,2);
         ApplyColors();
@@ -39,6 +40,7 @@ internal sealed partial class View
         prefs.SetValue("display","theme",p.Theme);
         prefs.SetValue("display","rail_zoom",p.Zoom);
         prefs.SetValue("display","rail_opacity",p.Opacity);
+        prefs.SetValue("display","rail_buttons",p.RailButtons);
         prefs.SetValue("display","rail_x",p.Position.X);
         prefs.SetValue("display","rail_y",p.Position.Y);
         prefs.SetValue("display","hints_only",p.HintsOnly);

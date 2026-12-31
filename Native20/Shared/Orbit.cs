@@ -147,7 +147,7 @@ internal sealed partial class Skin
         float yy=y+50;
         if(s.Near || s.ContextHint.Length>0){
             bool notice=s.Notice.Length>0 || s.SelfHitPreview,locked=!notice&&s.Limit.Length>0;
-            float h=notice?36:32;
+            float h=HintHeight(s);
             string tone=notice||locked?Sun:s.Near?Ice:Key;
             string sub=notice?"注意":locked?"限制":s.Tactic.Length>0?"推演":s.Journey?.Ask==true?"需确认":
                 s.Journey!=null?s.Journey.Topic:s.Near?"备选":s.Battle && s.Hit.PracticeTurns>0?"限时木桩":s.Route?"路线参考":"构筑参考";
@@ -189,18 +189,28 @@ internal sealed partial class Skin
         d.T("估损 "+hit.LossText,x+col*4+3,mid,col-6,15,!hit.Complete?Sun:hit.Loss>0?Coral:Key);
     }
 
-    // Informational, click-through shortcuts. Only the existing advisor
-    // shortcut handler and the command centre can actually toggle a pilot.
+    // Draw the button only when its corresponding live input region is armed.
+    internal enum PadState { Passive, Ready, Hover, Pressed }
+    internal PadState FullPad,BattlePad;
     void Controls(Situation s,float x,float y,float w)
     {
         bool small=w<450;
         var r=new R(x,y+2,w,32);
         d.Cut(r,"061522FA",Edge,6);
-        float mid=y+18,span=small?100:117;
+        float mid=y+18,span=ShortcutSpan(w);
         void KeyHint(int index,string hotkey,string caption,bool available){
             bool on=s.Mode.Length>0 && s.Mode==hotkey,held=s.StoppedMode==index+1;
             float left=x+8+index*span;
             string tint=held?Sun:on?Sea:available?Key:Steel;
+            var state=index==0?FullPad:BattlePad;
+            if(state!=PadState.Passive){
+                var pad=Shortcut(s,index);
+                var shade=on?Sun:Key;
+                var strength=state==PadState.Pressed?"4C":state==PadState.Hover?"30":"13";
+                d.Cut(new R(x+pad.Position.X,y+2,pad.Size.X,pad.Size.Y),shade+strength,
+                    shade+(state==PadState.Ready?"8A":"FF"),5);
+                if(on)caption=small?"停止":"停止接管";
+            }
             d.Cut(new R(left,mid-11,37,22),on?tint:held?"39291E":"102C39",tint+(on?"FF":"9E"),4);
             d.T(hotkey,left+1,mid,35,15,on?Night:tint,Typeface.Bold);
             d.T(caption,left+42,mid,span-48,14,held||on?tint:available?Snow:Steel,Typeface.Bold,-1);

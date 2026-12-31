@@ -89,8 +89,14 @@ internal sealed partial class Skin
 
     internal static float RailWidth(Situation s)=>s.Short?354:s.Intent==Intent.Grid?408:495;
     internal static bool Forecast(Situation s)=>s.Battle&&s.ForecastEnabled&&s.Hit.PlayerTurn&&!s.Short;
-    internal static float RailHeight(Situation s)=>50+(s.Notice.Length>0?36:s.Near||s.ContextHint.Length>0?32:0)
-        +(Forecast(s)?31:0)+34;
+    internal static float HintHeight(Situation s)=>s.Near||s.ContextHint.Length>0?
+        s.Notice.Length>0||s.SelfHitPreview?36:32:0;
+    internal static float RailHeight(Situation s)=>50+HintHeight(s)+(Forecast(s)?31:0)+34;
+    internal static float ShortcutSpan(float width)=>width<450?100:117;
+    internal static R Shortcut(Situation s,int index){
+        float span=ShortcutSpan(RailWidth(s));
+        return new R(4+index*span,RailHeight(s)-32,span-4,31);
+    }
     internal void Rail(Situation s,float cx,float y,bool dock=false)
     {
         if(Tech){OrbitRail(s,cx,y,dock);return;}

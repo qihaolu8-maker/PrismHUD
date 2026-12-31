@@ -63,8 +63,9 @@ internal sealed partial class View
     {
         if(page!=Page.Suite || !PilotGuard.InSettings || !Surface.Visible)return;
         if(id!=156)restart.Cancel();
-        if(id is >=149 and <=152 or 157){
-            if(id==157)counterDetails=!counterDetails;
+        if(id is >=149 and <=152 or 157 or 158){
+            if(id==158)b.Display.RailButtons=!b.Display.RailButtons;
+            else if(id==157)counterDetails=!counterDetails;
             else if(id==152)counterRight=!counterRight;
             else counterMode=(CounterMode)(id-149);
             Save();
@@ -135,9 +136,15 @@ internal sealed partial class View
         var state=externalShown?"Skada 窗口可见":meters.Available||collision?"Skada 窗口未显示":"未连接 Skada";
         var mode=counterMode==CounterMode.Off?"内置已关闭":counterMode==CounterMode.Always?"内置常显":
             externalShown?"使用外部统计":"使用内置统计";
-        Text(state+"  ·  "+mode,x+1,400,w-2,14,White);
-        Text(collision?$"{meters.ToggleKey} 与接管冲突，建议在 ModConfig 改统计按键":
-            "内置统计不拦截点击，不修改其他模组的开关。",x+1,423,w-2,14,collision?Amber:Muted);
+        float quick=narrow?103:132;
+        Text(state+"  ·  "+mode,x+1,401,w-quick-10,14,White);
+        Chip(158,new R(W-quick-16,386,quick,31),b.Display.RailButtons?"点按接管 · 开":"点按接管 · 关",b.Display.RailButtons,
+            "原生融合布局中，左键点击战术条的快捷键区域可启停对应接管。其余区域仍穿透，不会发送系统按键。");
+        string tip=b.Display.RailButtons && (!nativeLayout || b.Display.HintsOnly)?
+            "点按接管需使用原生融合布局并显示战术条。":
+            collision?$"{meters.ToggleKey} 与接管冲突，"+(b.Display.RailButtons?"可直接点按战术条":"可开启点按接管或在 ModConfig 改键"):
+            b.Display.RailButtons?"原生战术条：点按快捷键区域启停接管。":"默认鼠标穿透，开启后仅接管按钮响应点击。";
+        Text(tip,x+1,429,w-2,14,collision?Amber:Muted);
         Line(x,443,W-16,443,Edge);
         Heading("游戏加速",speedStatus.Caption??"—",469,Sky);
         bool failed=Time.GetTicksMsec()<speedNoticeUntil;

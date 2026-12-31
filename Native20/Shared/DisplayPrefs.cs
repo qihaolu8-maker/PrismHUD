@@ -15,7 +15,7 @@ internal sealed class DisplayPrefs
         new("星云紫","D0ADFF","805DAC","211934","241437"),
         new("琥珀金","FFCF7A","9C7134","291F18","301C06")};
     internal int Theme;
-    internal bool HintsOnly,Compare;
+    internal bool HintsOnly,Compare,RailButtons;
     internal V Position=new(.5f,0);
     internal float Zoom=1,Opacity=1;
     internal readonly int[] Intensity={-1,-1,-1,-1,-1};
