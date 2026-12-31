@@ -52,6 +52,29 @@ internal static class PilotGuard
         player.Creature.IsAlive && player.Creature.CombatState?.CurrentSide==CombatSide.Player &&
         CombatManager.Instance is {IsInProgress:true,IsOverOrEnding:false,IsEnemyTurnStarted:false};
 
+    // While an EndTurn is already waiting for visible intent, the hand,
+    // active side and enemy-turn flag can change on separate frames. A
+    // partial transition is not a new hidden intent or a fresh time budget.
+    static bool HandoffDuringWait(Player player,ulong now)
+    {
+        if(!ui.Policy.CheckingIntent || !ui.Policy.Guard || ui.Policy[Channel.Battle]!=Rule.Auto ||
+           Confirmation.Waiting || !ui.Solo || !ui.InCombat || !player.Creature.IsAlive ||
+           player.PlayerCombatState is not {TurnNumber:>0} hand ||
+           player.Creature.CombatState is not {Players.Count:1} battle || !ReferenceEquals(battle.Players[0],player) ||
+           CombatManager.Instance is not {IsInProgress:true,IsOverOrEnding:false} combat ||
+           RunSession.State is not {CurrentRoom:{ } room} run ||
+           !ReferenceEquals(RunSession.TryAdvicePlayer(run),player))return false;
+        bool due=ui.Policy.IntentDue(now,Current,player,hand.TurnNumber,room);
+        if(!ui.Policy.CheckingIntent)return false;
+        // More than one obsolete callback may arrive before the next player
+        // turn. Keep the original deadline even when the handoff looks done.
+        if(due && hand.Phase!=PlayerTurnPhase.Play && battle.CurrentSide==CombatSide.Enemy && combat.IsEnemyTurnStarted)
+            ui.Policy.ClearWait(); // End already happened; discard the obsolete request.
+        else if(due || Playing(player))return false;
+        Watch.Invalidate(); // Only the normal reader may issue another ticket.
+        return true;
+    }
+
     static bool SameTurn(Player player)
     {
         if(reserve is not { } hold)return false;
@@ -164,10 +187,12 @@ internal static class PilotGuard
         if(Watch.Expired(Time.GetTicksMsec())){Halt("读取超时，已交还控制");return;}
         if(ui.Policy.CheckingIntent){
             var player=RunSession.State==null?null:RunSession.TryAdvicePlayer(RunSession.State);
+            var now=Time.GetTicksMsec();
             if(Moving || player?.PlayerCombatState==null)ui.Policy.ClearWait();
-            else if(ui.Policy.IntentDue(Time.GetTicksMsec(),Current,player,player.PlayerCombatState.TurnNumber)){
+            else if(ui.Policy.IntentDue(now,Current,player,player.PlayerCombatState.TurnNumber,RunSession.State.CurrentRoom)){
                 // No submission during the grace period? End the wait here too.
                 // This path may stop the pilot, but never ends a turn itself.
+                if(HandoffDuringWait(player,now))return;
                 ui.Policy.ClearWait();
                 try{
                     ui.Forecast=ui.CurrentThreat(player);
@@ -356,7 +381,9 @@ internal static class PilotGuard
             // Decline only this submission. The controller's next normal update
             // reads a fresh decision; no queued action or automatic re-enable.
             if(end && ui.Policy.Guard)ui.Forecast=live;
-            if(!Confirmation.Waiting && ui.Policy.WaitForIntent(live,Time.GetTicksMsec(),Current,__0))
+            var now=Time.GetTicksMsec();
+            if(end && !live.PlayerTurn && HandoffDuringWait(__0,now))return false;
+            if(!Confirmation.Waiting && ui.Policy.WaitForIntent(live,now,Current,__0,RunSession.State?.CurrentRoom))
                 return false;
             var rule=ui.Policy.Effective(which.Value,end,live);
             bool askEnd=holding && end && !reserve.PassedCard;

@@ -66,15 +66,18 @@ internal sealed class Policy
     public int Campaign=2;
     public int Reserve=0;
     ulong intentUntil;
-    object waitingRoom,waitingPlayer;
+    object waitingRoom,waitingPlayer,waitingOrigin;
     int waitingTurn;
     public bool CheckingIntent=>intentUntil!=0;
-    public void ClearWait(){intentUntil=0;waitingRoom=waitingPlayer=null;waitingTurn=0;}
-    public bool IntentDue(ulong now,object room,object player,int turn){
-        if(!ReferenceEquals(room,waitingRoom) || !ReferenceEquals(player,waitingPlayer) || turn!=waitingTurn)ClearWait();
+    public void ClearWait(){intentUntil=0;waitingRoom=waitingPlayer=waitingOrigin=null;waitingTurn=0;}
+    bool SameWait(object room,object player,int turn,object origin)=>
+        ReferenceEquals(room,waitingRoom) && ReferenceEquals(player,waitingPlayer) &&
+        turn==waitingTurn && ReferenceEquals(origin,waitingOrigin);
+    public bool IntentDue(ulong now,object room,object player,int turn,object origin=null){
+        if(!SameWait(room,player,turn,origin))ClearWait();
         return CheckingIntent && now>=intentUntil;
     }
-    public bool WaitForIntent(Threat live,ulong now,object room,object actor)
+    public bool WaitForIntent(Threat live,ulong now,object room,object actor,object origin=null)
     {
         bool respawn=live.RespawnFading && live.EnemyCount==1 && live.Unreadable==1;
         if(!Guard || this[Channel.Battle]!=Rule.Auto || (!respawn&&!live.UpdatingIntent) ||
@@ -83,9 +86,8 @@ internal sealed class Policy
             ClearWait();
             return false;
         }
-        if(intentUntil==0 || !ReferenceEquals(room,waitingRoom) || !ReferenceEquals(actor,waitingPlayer) ||
-           waitingTurn!=live.Turn){
-            intentUntil=now+1250;waitingRoom=room;waitingPlayer=actor;waitingTurn=live.Turn;
+        if(!CheckingIntent || !SameWait(room,actor,live.Turn,origin)){
+            intentUntil=now+1250;waitingRoom=room;waitingPlayer=actor;waitingTurn=live.Turn;waitingOrigin=origin;
         }
         return now<intentUntil;
     }

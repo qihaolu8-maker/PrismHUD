@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 4.0.0 · 自适应战术",
+  "name": "棱镜 4.0.1 · 高速接管修正",
   "author": "Prism HUD",
-  "description": "单行商店建议自动避让读牌区。新增多分支推演、模组机制核对和同房换线，手动确认重开后可选择仅续战一次。",
-  "version": "4.0.0",
+  "description": "修正连续出牌时的战况滞后、意图切换误停与重复动作等待。危险暂停、手动确认和存档保护保持生效。",
+  "version": "4.0.1",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

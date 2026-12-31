@@ -1,8 +1,10 @@
 # Offline only. Reuse the same synthetic actors as the readout test. No engine, plugin, or save is loaded.
+param([switch]$Timing)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..\..\..").Path
 $production='PilotGuard','PilotWatch','TacticalCore','Projection','CombatReadout','ThreatOrder','PotionFocus','FoulGuard'
 $paths=@($production|%{"$root\src\$_.cs"})+"$root\qa\revive\RespawnProbe.cs"+"$PSScriptRoot\Fakes.cs"+"$PSScriptRoot\Cases.cs"
+if($Timing){$paths+="$root\qa\timing\intent\Cases.cs"}
 $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(
     foreach($path in $paths){
         $source=[io.file]::ReadAllText($path)
@@ -27,6 +29,14 @@ $ms=[io.memorystream]::new()
 try{
     $result=$assembly.Emit($ms)
     if(!$result.Success){$result.Diagnostics|? Severity -eq 'Error'|% ToString;throw 'Gate probe failed to compile'}
-    $gate=[reflection.assembly]::Load($ms.ToArray()).GetType('GateCases')
-    "F7/F8 PilotGuard.Allow gate: $($gate.GetMethod('Run').Invoke($null,$null)) assertions passed"
+    $loaded=[reflection.assembly]::Load($ms.ToArray())
+    if($Timing){
+        $clock=$loaded.GetType('IntentCases')
+        foreach($speed in 3,10,20){
+            "Synthetic $($speed)x intent gate: $($clock.GetMethod('Run').Invoke($null,@($speed))) assertions passed"
+        }
+    }else{
+        $gate=$loaded.GetType('GateCases')
+        "F7/F8 PilotGuard.Allow gate: $($gate.GetMethod('Run').Invoke($null,$null)) assertions passed"
+    }
 }finally{$ms.Dispose()}

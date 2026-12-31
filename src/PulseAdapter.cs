@@ -48,10 +48,15 @@ internal sealed partial class Bridge
            RunSession.TrySoloPlayer(RunSession.State) is not { } actor){
             ResetPulse();return;
         }
-        ObserveProgress(actor,PilotGuard.Sample(actor));
+        var at=PilotGuard.Sample(actor);
+        ObserveProgress(actor,at);
+        if(!pulse.Active)return;
         pulse.Tick(now);
-        if(Policy.CheckingIntent || AwaitingScreen || Thinking || Shop!=null || Manual.Length!=0 ||
-           Layer.GetWindow()?.HasFocus()!=true)
+        // A short busy phase may have no Apply calls at all. Break the
+        // continuous-ready window on a UI sample too, preserving the ticket
+        // and single refresh budget. UI sampling never advances the timer.
+        if(AwaitingScreen || Thinking || Shop!=null || Manual.Length!=0 ||
+           NativeWait(Value(pilot,"submitted") as GameAction) || !PulseReady(actor,at,now))
             pulse.Pause();
     }
 
@@ -73,12 +78,15 @@ internal sealed partial class Bridge
 
     static PulseMove PulseChoice(Choice c)=>new((int)c.Kind,c.A,c.B,c.Key,c.F0,c.F1,c.F2);
 
+    bool NativeWait(GameAction submitted)=>Value(pilot,"awaiting")!=null ||
+        submitted is {State:not (GameActionState.Finished or GameActionState.Canceled)};
+
     bool PulseReady(Player player,ReadPoint at,ulong now)
     {
         var manager=RunManager.Instance;
         var combat=CombatManager.Instance;
         var run=RunSession.State;
-        if(!Driving || !Policy.Guard || !AnalysisEnabled || PilotGuard.Locked || PilotGuard.KeepingPotions ||
+        if(!Policy.Guard || !AnalysisEnabled || PilotGuard.Locked || PilotGuard.KeepingPotions ||
            PilotGuard.Confirmation.Waiting || PilotGuard.Watch.Recovering || PilotGuard.Watch.Waiting ||
            Policy.CheckingIntent || NativeRequired || Stats.SaveProblem || !Layer.Visible ||
            NModalContainer.Instance?.OpenModal!=null || SaveManager.Instance is not { } saves ||
@@ -111,6 +119,9 @@ internal sealed partial class Bridge
     // declines just this proposal; no stored proposal can be executed here.
     internal bool PulsePermit(Player player,Decision menu,Choice action)
     {
+        // Once control has been returned, a trailing proposal is not an
+        // unmonitored first attempt. Do not take the readiness fallback.
+        if(!Driving){ResetPulse();return false;}
         if(menu.Kind!=DecisionKind.Combat || menu.Choices.Count<2 || !Policy.Guard || PilotGuard.KeepingPotions ||
            controller.GetType().Module.ModuleVersionId!=PulseSdk){
             ResetPulse();return true;
@@ -119,7 +130,7 @@ internal sealed partial class Bridge
         ObserveProgress(player,at);
         // Preserve CombatPilot's own wait/timeout and queue settlement path.
         var submitted=Value(pilot,"submitted") as GameAction;
-        if(Value(pilot,"awaiting")!=null || submitted is {State:not (GameActionState.Finished or GameActionState.Canceled)}){
+        if(NativeWait(submitted)){
             pulse.Pause();return true;
         }
         if(pulse.Active && submitted?.State==GameActionState.Canceled){
@@ -162,7 +173,7 @@ internal sealed partial class Bridge
                     slot.SetValue(controller,null);
                     PilotGuard.Watch.Invalidate();
                     ClearTactic();
-                    Stats.Log("相同动作未推进 · 已请求重新计算一次");
+                    Stats.Log("局面未推进 · 已请求重新计算一次");
                     return false;
                 }
                 break;

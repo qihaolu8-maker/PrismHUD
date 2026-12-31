@@ -37,7 +37,7 @@ internal sealed class PilotPulse
     internal bool Rechecked {get;private set;}
     internal bool Delayed=>elapsed>=1000;
     object oldKey,oldScores;
-    PulseMove first,observed;
+    PulseMove first;
     bool alternative;
     ulong attempts,elapsed;
     ulong? last;
@@ -45,7 +45,7 @@ internal sealed class PilotPulse
     internal void Reset()
     {
         Active=Rechecked=alternative=false;
-        Board=default;first=observed=default;
+        Board=default;first=default;
         oldKey=oldScores=null;
         Pause();
     }
@@ -69,7 +69,7 @@ internal sealed class PilotPulse
             Reset();
             Board=board with {Frame=board.Frame.AsSpan().ToArray()};
             Active=true;
-            first=observed=move;
+            first=move;
             attempts=actions;
             last=now;
             return PulseResult.Pass;
@@ -80,12 +80,13 @@ internal sealed class PilotPulse
         if(Rechecked && !alternative && !first.SameAction(move)){
             alternative=true;
             attempts=actions;
-            observed=move;
             last=now;elapsed=0;
             return PulseResult.Pass;
         }
+        // Count time on this unchanged board, not on one specific proposal.
+        // Scores, features and even the preferred card may alternate at each
+        // fast read without a single action actually reaching the game.
         Tick(now);
-        if(!observed.Same(move)){observed=move;Pause();}
         if(last is ulong prior)elapsed+=now-prior;
         last=now;
         if(elapsed<Window)return PulseResult.Hold;

@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("4.0.0.0")]
+[assembly: AssemblyVersion("4.0.1.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -176,7 +176,8 @@ internal sealed partial class Bridge
     internal readonly LastVictory Victories;
     internal FightRecap? PriorFight=>Victories.Read();
     internal Threat Forecast=Threat.Waiting;
-    ulong nextRead,loadingSince,inferenceSince;
+    ulong loadingSince,inferenceSince;
+    readonly ForecastCadence forecastClock=new();
     Task inference;
     internal object Controller=>controller;
     internal bool FullActive=>(bool)Value(full,"Active");
@@ -377,25 +378,43 @@ internal sealed partial class Bridge
         var combatRoom=InCombat?MegaCrit.Sts2.Core.Nodes.Rooms.NCombatRoom.Instance:null;
         var end=combatRoom?.Ui?.EndTurnButton;
         EndBounds=Live(end)?Bounds(end):default;
-        if(!InCombat){Forecast=Threat.Waiting;Enemies=null;nextRead=0;ClearSequence();}
-        else if(now>=nextRead)
+        if(!InCombat){Forecast=Threat.Waiting;Enemies=null;forecastClock.Clear();ClearSequence();}
+        else
         {
-            nextRead=now+130;
             try{
                 var p=Sts2Headless.RunSession.TryAdvicePlayer(Sts2Headless.RunSession.State);
-                Enemies=null;
-                Forecast=CurrentThreat(p,Solo);
-                if(Solo && !Thinking && !AwaitingScreen && Forecast.Complete){
-                    if(Forecast.Level==Danger.Lethal){
-                        if(CurrentAdvice()?.Kind==Sts2Headless.ActionKind.EndTurn)RememberLethal(p,Forecast);
-                    }else if(rematch.Armed && battle!=null && battle.TryGetTarget(out var tracked) &&
-                             ReferenceEquals(p?.Creature.CombatState,tracked))rematch.Continued(0,0,safe:true);
+                var hand=p?.PlayerCombatState;
+                var hero=p?.Creature;
+                var state=hero?.CombatState;
+                if(combatRoom==null || hand==null || state==null){
+                    Forecast=Threat.Waiting;Enemies=null;forecastClock.Clear();
+                }else{
+                    bool acting=state.CurrentSide==CombatSide.Player && hand.Phase==PlayerTurnPhase.Play &&
+                        !CombatManager.Instance.IsOverOrEnding && !CombatManager.Instance.IsEnemyTurnStarted;
+                    var stamp=new ForecastStamp(combatRoom,state,p,hand.TurnNumber,state.RoundNumber,acting,
+                        hero.CurrentHp,hero.MaxHp,hero.Block,hand.Energy,hand.Stars,hand.Hand.Cards.Count,
+                        RunManager.Instance.ActionQueueSet?.NextActionId,Thinking || AwaitingScreen);
+                    if(forecastClock.Due(stamp,now,Forecast.UpdatingIntent || Forecast.RespawnFading || Policy.CheckingIntent)){
+                        Enemies=null;
+                        Forecast=CurrentThreat(p,Solo);
+                        forecastClock.Accept(stamp,now);
+                        if(Solo && !Thinking && !AwaitingScreen && Forecast.Complete){
+                            if(Forecast.Level==Danger.Lethal){
+                                if(CurrentAdvice()?.Kind==Sts2Headless.ActionKind.EndTurn)RememberLethal(p,Forecast);
+                            }else if(rematch.Armed && battle!=null && battle.TryGetTarget(out var tracked) &&
+                                ReferenceEquals(state,tracked))rematch.Continued(0,0,safe:true);
+                        }
+                    }
                 }
             }
-            catch(Exception ex){Forecast=Threat.Waiting;Enemies=null; Stats.Issue("读取战况",ex);}
+            catch(Exception ex){forecastClock.Clear();Forecast=Threat.Waiting;Enemies=null;Stats.Issue("读取战况",ex);}
         }
         Signal=PilotSignal.Read(Driving,Thinking,AwaitingScreen||Forecast.RespawnFading||Policy.CheckingIntent,Manual.Length>0||Shop!=null,
             PilotGuard.Confirmation.Waiting,StoppedMode!=0||PilotGuard.Notice.Length>0||Stats.SaveProblem||PilotGuard.Failed);
+        if(Driving && Signal.Light!=PilotLight.Intervention){
+            if(Policy.CheckingIntent)Signal=new(PilotLight.Waiting,"复核意图");
+            else if(PulseRefreshing)Signal=new(PilotLight.Thinking,"重算中");
+        }
         if (Shop!=null || Manual.Length!=0)
         {
             Lead=RunnerUp=null;
