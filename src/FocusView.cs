@@ -15,6 +15,28 @@ internal sealed partial class View
         FocusKind.Orbit=>Violet,FocusKind.Fox=>Frost,FocusKind.Fracture=>Fracture,
         FocusKind.Verify=>Caution,FocusKind.Blade or FocusKind.Hourglass=>Solar,_=>Plasma
     };
+    // The primary mark and its target remain authoritative. Later steps
+    // are only a preview; never draw a disconnected third step or cover a tip.
+    void DrawSequence(ActionCue c,V area,float z)
+    {
+        var primary=glowStyle==GlowStyle.Focus?PlaceFocus(c,area,z)?.Bounds??default:c.Badge(area,z);
+        R previous=default;
+        bool Pin(V edge,int number,Color ink){
+            V p=edge-V.Down*30*z;
+            var r=new R(p-V.One*21*z,V.One*42*z);
+            if(!ClearForFocus(c,r,area) || r.Intersects(c.Target) ||
+               primary.HasArea() && primary.Grow(z*4).Intersects(r) ||
+               previous.HasArea() && previous.Intersects(r))return false;
+            previous=r;
+            beacon.DrawLine(p+V.Down*13*z,edge-V.Down*3*z,glow.Tint(ink),2*z,true);
+            beacon.DrawCircle(p,20*z,glow.Tint(ink,.14f));
+            beacon.DrawCircle(p,15*z,new Color("061525"));
+            beacon.DrawArc(p,13*z,0,MathF.Tau,40,glow.Tint(ink),2*z,true);
+            FocusCaption(number.ToString(),r,ink,z,false);
+            return true;
+        }
+        if(c.Pins.Second is V second && Pin(second,2,Frost) && c.Pins.Third is V third)Pin(third,3,Violet);
+    }
     bool ClearForFocus(ActionCue cue,R r,V area)
     {
         if(!FreeOfRail(r,area) || cue.ReadingArea.HasArea() && cue.ReadingArea.Intersects(r))return false;

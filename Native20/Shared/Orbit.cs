@@ -146,10 +146,14 @@ internal sealed partial class Skin
         }
         float yy=y+50;
         if(s.Near || s.ContextHint.Length>0){
-            bool notice=s.Notice.Length>0 || s.SelfHitPreview,locked=!notice&&s.Limit.Length>0;
+            bool notice=s.Notice.Length>0 || s.SelfHitPreview;
+            bool bottle=!notice && s.Battle && s.Limit.Length>0;
+            bool locked=!notice && !bottle && s.Limit.Length>0;
+            bool priority=!notice && !bottle && !locked && !s.Near && s.Tactic.Length==0 &&
+                s.Journey==null && s.ThreatHint.Length>0;
             float h=HintHeight(s);
             string tone=notice||locked?Sun:s.Near?Ice:Key;
-            string sub=notice?"注意":locked?"限制":s.Tactic.Length>0?"推演":s.Journey?.Ask==true?"需确认":
+            string sub=notice?"注意":bottle?"药效":locked?"限制":priority?"威胁":s.Tactic.Length>0?"推演":s.Journey?.Ask==true?"需确认":
                 s.Journey!=null?s.Journey.Topic:s.Near?"备选":s.Battle && s.Hit.PracticeTurns>0?"限时木桩":s.Route?"路线参考":"构筑参考";
             string message=s.ContextHint;
             if(s.Near){
@@ -159,7 +163,8 @@ internal sealed partial class Skin
                 d.T(alt.Score,right-80,yy+h/2+1,67,16,tone,Typeface.Figure,1);
             }else d.Cut(new R(x,yy+3,w,h-3),notice||locked?"211E1BF9":Deep+"FA",notice||locked?"815E37":Edge,5);
             float my=yy+h/2+1,bar=x+(sub.Length<=2?69:99);
-            Icon(locked?Glyph.Lock:notice?Glyph.Warning:s.Near||s.Route?Glyph.Branch:Glyph.Cards,new(x+17,my),tone,.70f);
+            Icon(locked?Glyph.Lock:notice?Glyph.Warning:bottle?Glyph.Bottle:priority?Glyph.Focus:
+                s.Near||s.Route?Glyph.Branch:Glyph.Cards,new(x+17,my),tone,.70f);
             d.T(sub,x+31,my,bar-x-35,14,tone,Face,-1);
             d.L(bar,my-7,bar,my+7,tone+"54");
             d.T(message,bar+11,my,right-bar-(s.Near?92:22),15,notice?Sun:Silver,Typeface.UI,-1);

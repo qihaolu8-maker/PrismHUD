@@ -69,7 +69,7 @@ namespace MegaCrit.Sts2.Core.Models.Monsters {
     public sealed class BattleFriendV3:Monster {}
 }
 namespace MegaCrit.Sts2.Core.Entities.Creatures {
-    public class Creature {
+    public class Creature { public uint? CombatId;
         public int CurrentHp,Block,MaxHp=96;
         public bool Adaptable=true;
         public bool HasPower<T>()=>Adaptable&&typeof(T)==typeof(AdaptablePower);

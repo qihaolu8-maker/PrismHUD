@@ -40,7 +40,7 @@ internal sealed class TurnStudy
     internal static readonly string[] Styles={"稳防","进攻","留能"};
     const int MaxRows=48,Depth=3;
 
-    internal TurnStudy(Threat hit,int turn,int stars,IEnumerable<HandStep> offers,int cardLimit=Depth)
+    internal TurnStudy(Threat hit,int turn,int stars,IEnumerable<HandStep> offers,int cardLimit=Depth,int firstOnly=-1)
     {
         Hit=hit;Turn=turn;Stars=stars;
         if(!hit.Complete || hit.Energy<0 || stars<0 || hit.Incoming<0 || hit.Block<0 || hit.MaxHP<hit.HP)return;
@@ -106,6 +106,9 @@ internal sealed class TurnStudy
             // Ordered search: at most 48 + 48*47 + 48*47*46 visits. A potion
             // and a card may share a slot number; each has its own usage mask.
             foreach(ref readonly var next in hand.AsSpan()){
+                // A hand cue only needs continuations of the already chosen
+                // action. Never run the other root searches for a badge.
+                if(depth==0 && firstOnly>=0 && next.ChoiceIndex!=firstOnly)continue;
                 ulong bit=1UL<<next.Slot;
                 if(next.Potion ? (bottles&bit)!=0 : (used&bit)!=0 || depth-drinks>=cardLimit)continue;
                 if(next.Cost>hit.Energy-energy || next.Stars>stars-starsUsed || next.HpCost>=hp)continue;

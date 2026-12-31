@@ -147,6 +147,11 @@ internal sealed partial class Bridge
             ProtectedEvent=screen is NEventRoom && AdvisorCompat.Events?.Fixed!=null,
             Compare=!abbreviated && !potion && PairCurrent(),
             Limit=SupplyNote,SelfHitPreview=SelfHitPreview,
+            ThreatHint=forecast && intent is Intent.Play or Intent.End && Solo && !abbreviated &&
+                !potion && !loading && !Thinking && !AwaitingScreen && Forecast.Complete &&
+                Forecast.Level!=Danger.Lethal && Enemies is {Rows.Length:>1,Unknown:0,Incoming:>0} sorted &&
+                sorted.Turn==Forecast.Turn && sorted.Incoming==Forecast.Incoming &&
+                sorted.Rows.Length==Forecast.EnemyCount?sorted.Headline:"",
             Route=route!=null,
             BuildHint=practice?$"还剩 {Forecast.PracticeTurns} 回合（含本回合）· 无直接攻击":
                 path??(!potion && !AwaitingScreen && !abbreviated && notice.Length==0 ? BuildHint : ""),

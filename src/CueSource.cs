@@ -50,6 +50,7 @@ internal sealed partial class Bridge
         bool reading=ReadingDetails();
         return hint.At(anchor.GetGlobalTransformWithCanvas(),anchor.Size) with {
             Enemy=enemyNode!=null?FollowEnemy():null, Quiet=reading,
+            Pins=hint.HandSlot>0 && !reading?FollowSequence():default,
             ReadingArea=reading && choiceScreen is NCombatRoom room && room.Ui?.Hand?.FocusedHolder is NCardHolder focus &&
                 !ReferenceEquals(focus,anchoredCard) && Live(focus.CardNode?.Body)?Bounds(focus.CardNode.Body):default
         };
@@ -90,6 +91,7 @@ internal sealed partial class Bridge
             if(!finish && card==null)return null;
             bool play=choice.Kind==ActionKind.PlayCard;
             int handNumber=0,handCount=0;
+            MegaCrit.Sts2.Core.Entities.Players.Player sequencePlayer=null;
             NCardHolder holder=null;
             if(screen is NCombatRoom room)
             {
@@ -110,6 +112,7 @@ internal sealed partial class Bridge
                         return ActionCue.End(Bounds(button),Forecast);
                     }
                     if(!player.PlayerCombatState.Hand.Cards.Any(c=>ReferenceEquals(c,card)))return null;
+                    if(!hand.InCardPlay)sequencePlayer=player;
                     if(aim && !aimFailed && choice.B is Creature)
                     {
                         try{BindEnemy(room,player.Creature,choice);}
@@ -159,6 +162,8 @@ internal sealed partial class Bridge
             }
             anchor=body;
             anchoredCard=holder;
+            if(sequencePlayer!=null && handNumber>0 && screen is NCombatRoom battle)
+                ReadSequence(battle,sequencePlayer,choice);
             return new ActionCue(bounds,!play?"选择":handNumber>0?$"手牌 {handNumber}":"选中",Clean(card.Title),CueTone.Card){
                 PickingCard=!play && screen is not NCombatRoom,
                 ChoiceArt=!play && screen is not NCombatRoom ? holder.CardNode : null,

@@ -76,6 +76,8 @@ namespace Sts2Headless {
     internal static class RunSession {public static Player State=new();public static Player TryAdvicePlayer(Player p)=>p;}
 }
 namespace PrismHUD {
+    internal static class RouteEvidence {internal static object Read(params object[] args)=>null;}
+    internal static class RouteCompare {internal static object Build(params object[] args)=>null;}
     internal static class ModFacts {internal static Player For(Player p)=>p;}
     internal static class PilotGuard {
         internal static NMapScreen Scene=new();
@@ -93,8 +95,9 @@ namespace PrismHUD {
         static bool Live(NMapPoint n)=>n.Visible;
         Bridge Stats=>this;
         void Issue(string s,Exception e)=>throw new Exception(s,e);
-        object Turn;
-        int CurrentThreat(Player p)=>0;
+        internal object Turn,BattleOptions,Enemies;
+        bool PulseRefreshing,Thinking,AwaitingScreen;
+        int CurrentThreat(Player p,bool forDisplay=false)=>0;
         object PlanTurn(params object[] args)=>null;
     }
 }

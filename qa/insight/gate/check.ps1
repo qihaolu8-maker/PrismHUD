@@ -1,7 +1,7 @@
 # Offline only. Reuse the same synthetic actors as the readout test. No engine, plugin, or save is loaded.
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..\..\..").Path
-$production='PilotGuard','PilotWatch','TacticalCore','Projection','CombatReadout','PotionFocus','FoulGuard'
+$production='PilotGuard','PilotWatch','TacticalCore','Projection','CombatReadout','ThreatOrder','PotionFocus','FoulGuard'
 $paths=@($production|%{"$root\src\$_.cs"})+"$root\qa\revive\RespawnProbe.cs"+"$PSScriptRoot\Fakes.cs"+"$PSScriptRoot\Cases.cs"
 $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(
     foreach($path in $paths){

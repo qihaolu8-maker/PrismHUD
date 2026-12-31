@@ -5,8 +5,10 @@ using System.Collections.Generic;
 namespace PrismHUD;
 
 internal enum CueTone { Card, End, Check, Danger, Buy, Offer, Camp, Option, RulePick, Sphere, Relic, Potion, Discard }
+internal readonly record struct FollowPins(Vector2? Second,Vector2? Third);
 internal readonly record struct ActionCue(Rect2 Target,string Tag,string Label,CueTone Tone)
 {
+    internal FollowPins Pins {get;init;}
     // Keep the actual edge axes, not just the axis-aligned bounding box.
     // The hand fans out as the cursor passes over neighbouring cards.
     public Vector2 Across {get;init;}
@@ -142,6 +144,8 @@ internal sealed partial class View
                 glow=glow with{Gain=glow.Gain*(.65f+.35f*(now-switchedAt)/110f)};
             float pulse=glow.Pulse;
             tracked=LightActor(c,area,z,now);
+            if(c.Tone==CueTone.Card && !c.PickingCard && c.HandSlot>0 && !c.Quiet && c.Pins.Second.HasValue)
+                DrawSequence(c,area,z);
             if(c.Chest){
                 // The hitbox cuts across the lid and excludes the roots.
                 // It is an anchor for the mark only, never a drawing contour.

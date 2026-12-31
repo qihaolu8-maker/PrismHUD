@@ -61,7 +61,19 @@ internal static class CombatReadout
         return timer.Amount;
     }
 
-    public static Threat Read(Player player)
+    public static Threat Read(Player player)=>ReadCore(player,null);
+
+    // Reuse the same verified icon pass; neither the planner nor the end-turn
+    // gate needs a sorted report. Don't keep game objects in the result.
+    internal static Threat ReadWithOrder(Player player,out ThreatOrder order)
+    {
+        var rows=new List<EnemyThreat>();
+        var result=ReadCore(player,rows);
+        order=result.PlayerTurn && result.HP>0?ThreatOrder.Create(result.Turn,result.Incoming,rows):null;
+        return result;
+    }
+
+    static Threat ReadCore(Player player,List<EnemyThreat> rows)
     {
         var actor=player?.Creature;
         var combat=actor?.CombatState;
@@ -82,16 +94,22 @@ internal static class CombatReadout
                 enemies++;
                 var node=room?.GetCreatureNode(enemy);
                 var icons=node?.IntentContainer;
-                if(combat.Players.Count!=1 || NCombatUi.IsDebugHidingIntent){blocked=true;unknown++;continue;}
+                if(combat.Players.Count!=1 || NCombatUi.IsDebugHidingIntent){
+                    rows?.Add(new("敌方",null,0,"意图不可核实",Unknown:true));
+                    blocked=true;unknown++;continue;
+                }
                 if(!Visible(node) || node.IsQueuedForDeletion() || !ReferenceEquals(node.Entity,enemy) ||
                    !GodotObject.IsInstanceValid(icons) || icons.IsQueuedForDeletion()){
+                    rows?.Add(new("敌方",null,0,"等待界面刷新",Unknown:true));
                     transient=true;unknown++;continue;
                 }
                 if(!down && (practice=PracticeClock(player,enemy,icons))>0){
+                    rows?.Add(new("限时木桩",enemy.CombatId,0,$"剩 {practice} 回合",NoAttack:true));
                     visibleHits.Add($"限时木桩 · 剩 {practice} 回合 · 无直接攻击");
                     continue;
                 }
                 if(!Visible(icons)){
+                    rows?.Add(new(Bridge.Clean(enemy.Name),enemy.CombatId,0,"等待意图显示",Unknown:true));
                     // The game installs the new icons before their parent has
                     // faded in. This can delay a decision, NEVER authorize it.
                     fading=down && icons.IsVisibleInTree() && !icons.IsQueuedForDeletion() &&
@@ -101,11 +119,18 @@ internal static class CombatReadout
                     unknown++;continue;
                 }
                 if(down){
-                    if(!VisibleRespawn(enemy,icons)){unknown++;blocked=true;}
-                    else visibleHits.Add($"{Bridge.Clean(enemy.Name)}  复活与强化 · 无直接攻击");
+                    if(!VisibleRespawn(enemy,icons)){
+                        rows?.Add(new(Bridge.Clean(enemy.Name),enemy.CombatId,0,"意图未核实",Unknown:true));
+                        unknown++;blocked=true;
+                    }else{
+                        rows?.Add(new(Bridge.Clean(enemy.Name),enemy.CombatId,0,"复活与强化",NoAttack:true));
+                        visibleHits.Add($"{Bridge.Clean(enemy.Name)}  复活与强化 · 无直接攻击");
+                    }
                     continue;
                 }
-                int read=0;
+                int read=0,priorTotal=total,priorUnknown=unknown;
+                string hits=null,passive="无直接攻击";
+                bool multi=false;
                 var move=enemy.Monster?.NextMove;
                 var seen=new HashSet<AbstractIntent>(ReferenceEqualityComparer.Instance);
                 foreach(var child in icons.GetChildren())
@@ -122,7 +147,10 @@ internal static class CombatReadout
                     if(intent is not AttackIntent)
                     {
                         if(intent.IntentType is IntentType.Attack or IntentType.DeathBlow){blocked=true;unknown++;}
-                        else if(intent is StunIntent)visibleHits.Add($"{Bridge.Clean(enemy.Name)}  眩晕 · 无直接攻击");
+                        else if(intent is StunIntent){
+                            passive="眩晕";
+                            visibleHits.Add($"{Bridge.Clean(enemy.Name)}  眩晕 · 无直接攻击");
+                        }
                         continue;
                     }
                     if(Label?.GetValue(icon) is not RichTextLabel label || !Visible(label) ||
@@ -133,9 +161,19 @@ internal static class CombatReadout
                     if(!damage.HasValue || total>int.MaxValue-damage.Value){transient=true;unknown++;continue;}
                     attacks++;
                     total+=damage.Value;
+                    if(rows!=null){
+                        multi|=hits!=null || intent is MultiAttackIntent || shown.AsSpan().IndexOfAny("xX×*＊")>=0;
+                        hits=hits==null?shown:hits+" + "+shown;
+                    }
                     visibleHits.Add($"{Bridge.Clean(enemy.Name)}  {shown}");
                 }
                 if(read==0 || read!=move?.Intents.Count){transient=true;unknown++;}
+                if(rows!=null){
+                    bool partial=unknown!=priorUnknown;
+                    string detail=partial?(hits==null?"意图未核实":hits+" + ?"):hits??passive;
+                    rows.Add(new(Bridge.Clean(enemy.Name),enemy.CombatId,total-priorTotal,detail,
+                        multi,partial,!partial && hits==null));
+                }
             }
         }
         return new Threat(actor.CurrentHp,actor.MaxHp,actor.Block,hand.Energy,total,enemies,attacks,unknown,active)

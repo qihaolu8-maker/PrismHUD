@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("3.11.0.0")]
+[assembly: AssemblyVersion("3.12.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -178,9 +178,9 @@ internal sealed partial class Bridge
     internal bool Driving=>FullActive || (bool)Value(pilot,"Active");
     internal bool ReviewEnabled=>(bool)Value(settings,"EnableReview");
     internal static string Clean(string label)=>Tags.Replace(label??"","").Replace('\n',' ').Trim();
-    internal Threat CurrentThreat(MegaCrit.Sts2.Core.Entities.Players.Player player)
+    internal Threat CurrentThreat(MegaCrit.Sts2.Core.Entities.Players.Player player,bool forDisplay=false)
     {
-        var live=CombatReadout.Read(player);
+        var live=forDisplay?CombatReadout.ReadWithOrder(player,out Enemies):CombatReadout.Read(player);
         if(!live.Complete || !Solo || Value(controller,"lastKey") is not object key ||
             Value(key,"Kind") is not Sts2Headless.DecisionKind.Combat || !ReferenceEquals(Value(key,"Run"),player.RunState) ||
             best.Text!=(string)Value(controller,"lastBest") || others.Text!=(string)Value(controller,"lastOther") ||
@@ -372,13 +372,14 @@ internal sealed partial class Bridge
         var combatRoom=InCombat?MegaCrit.Sts2.Core.Nodes.Rooms.NCombatRoom.Instance:null;
         var end=combatRoom?.Ui?.EndTurnButton;
         EndBounds=Live(end)?Bounds(end):default;
-        if(!InCombat){Forecast=Threat.Waiting;nextRead=0;}
+        if(!InCombat){Forecast=Threat.Waiting;Enemies=null;nextRead=0;ClearSequence();}
         else if(now>=nextRead)
         {
             nextRead=now+130;
             try{
                 var p=Sts2Headless.RunSession.TryAdvicePlayer(Sts2Headless.RunSession.State);
-                Forecast=CurrentThreat(p);
+                Enemies=null;
+                Forecast=CurrentThreat(p,Solo);
                 if(Solo && !Thinking && !AwaitingScreen && Forecast.Complete){
                     if(Forecast.Level==Danger.Lethal){
                         if(CurrentAdvice()?.Kind==Sts2Headless.ActionKind.EndTurn)RememberLethal(p,Forecast);
@@ -386,7 +387,7 @@ internal sealed partial class Bridge
                              ReferenceEquals(p?.Creature.CombatState,tracked))rematch.Continued(0,0,safe:true);
                 }
             }
-            catch(Exception ex){Forecast=Threat.Waiting; Stats.Issue("读取战况",ex);}
+            catch(Exception ex){Forecast=Threat.Waiting;Enemies=null; Stats.Issue("读取战况",ex);}
         }
         Signal=PilotSignal.Read(Driving,Thinking,AwaitingScreen||Forecast.RespawnFading||Policy.CheckingIntent,Manual.Length>0||Shop!=null,
             PilotGuard.Confirmation.Waiting,StoppedMode!=0||PilotGuard.Notice.Length>0||Stats.SaveProblem||PilotGuard.Failed);

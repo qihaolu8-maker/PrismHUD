@@ -181,7 +181,7 @@ internal sealed partial class View
         if(id==148){ShowPage(Page.Suite);return;}
         if(page==Page.Suite && id is >=149 and <=158){SuitePress(id);return;}
         if(id==118){EnterField();return;}
-        if(page==Page.Study && id is >=120 and <=139){FieldPress(id);return;}
+        if(page==Page.Study && id is >=120 and <=139 or >=159 and <=161){FieldPress(id);return;}
         if(page==Page.Deck && id is >=110 and <=115){
             if(id<=112){buildTab=id-110;offerPage=0;}
             else if(id==113){buildHints=!buildHints;Save();}
@@ -435,7 +435,7 @@ internal sealed partial class View
         }
         Metric(0,"最近推理",latency.Count==0?"未采集":$"{latency.RecentMs} ms",Mint);
         Metric(1,"中位数",latency.Count==0?"—":$"{latency.MedianMs:0.#} ms",White);
-        Metric(2,"P95 · "+latency.Count+" 次",latency.Count==0?"—":$"{latency.P95Ms} ms",Aqua);
+        Metric(2,"P95 · "+latency.Count+" 次",latency.Count==0?"—":$"{latency.P95Ms} ms",Sky);
         bool ready=AdvisorCompat.Ready && PilotGuard.Installed && !PilotGuard.Failed;
         Item(0,"推理进程",b.ModelLoading?$"初始化 · {b.ModelWaitMs/1000d:0.0} 秒":b.Thinking?$"推理中 · {b.InferenceMs/1000d:0.0} 秒":
             s.Loaded?b.Family is "MANUAL" or "BLITZ" or "RULES"?"模型已加载":b.Family:s.Worker?"进程就绪":"未就绪",s.Loaded?Mint:Amber);

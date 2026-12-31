@@ -28,6 +28,7 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal string Potion {get;init;}="";
     internal int HandSlot {get;init;}
     internal string BuildHint {get;init;}="";
+    internal string ThreatHint {get;init;}="";
     internal string Limit {get;init;}="";
     internal bool SelfHitPreview {get;init;}
     internal bool ProtectedEvent {get;init;}
@@ -46,7 +47,8 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
         Intent is Intent.Play or Intent.Grid or Intent.Shop && Potion.Length==0 &&
         Notice.Length==0 && Limit.Length==0 && Options[0].Probability is double a &&
         Options[1].Probability is double b && a is >0 and <=1 && b>0 && b<=a && a-b<=.100000001;
-    internal string ContextHint=>Notice.Length!=0?Notice:Limit.Length!=0?Limit:Tactic.Length!=0?Tactic:Journey?.Summary??BuildHint;
+    internal string ContextHint=>Notice.Length!=0?Notice:Limit.Length!=0?Limit:Tactic.Length!=0?Tactic:
+        Journey?.Summary??(ThreatHint.Length!=0?ThreatHint:BuildHint);
     internal string GuardAction=>!EndRisk?First.Name:Hit.Level==Danger.Lethal?"先别结束回合":
         Hit.RespawnFading?"正在核对复活意图":Rechecking?"正在复核敌方意图":"请先核对意图";
     internal bool AllowFull {get;init;}=true;

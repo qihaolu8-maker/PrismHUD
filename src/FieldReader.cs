@@ -22,7 +22,7 @@ internal sealed partial class Bridge
 
     internal void ResetField()
     {
-        historyOwner=null;reading=null;observed=default;Turn=null;Routes=null;
+        historyOwner=null;reading=null;observed=default;Turn=null;Routes=null;BattleOptions=null;Enemies=null;
         fieldAt=floorReadAt=0;Book.Clear();
     }
     static string RoomTitle(MapPointHistoryEntry entry)
@@ -195,18 +195,22 @@ internal sealed partial class Bridge
         if(open && Solo && !PilotGuard.Moving)ReadHistory(now);
         else if(!open)floorReadAt=0;
         if(!Solo || PilotGuard.Moving || reading==null || (!open&&reading.Kind!=DecisionKind.Map)){
-            Turn=null;Routes=null;fieldAt=0;return;
+            Turn=null;Routes=null;BattleOptions=null;fieldAt=0;return;
         }
         if(now<fieldAt)return;
         fieldAt=now+250;
-        Turn=null;Routes=null;
+        Turn=null;Routes=null;BattleOptions=null;
         try{
             var p=RunSession.TryAdvicePlayer(RunSession.State);
             if(p==null || !observed.Same(PilotGuard.Sample(p)))return;
             if(reading.Kind==DecisionKind.Map && observed.Screen is NMapScreen {IsOpen:true,IsTravelEnabled:true,IsTraveling:false})
                 ReadRoute(p);
             if(reading.Kind==DecisionKind.Combat && observed.Screen is NCombatRoom room){
-                Turn=PlanTurn(p,room,reading,CurrentThreat(p),true);
+                if(Thinking || AwaitingScreen || PulseRefreshing ||
+                   !ReferenceEquals(PilotGuard.Watch.Peek(observed),reading))return;
+                Turn=PlanTurn(p,room,reading,CurrentThreat(p,true),true);
+                if(Turn!=null)
+                    BattleOptions=RouteCompare.Build(Turn,RouteEvidence.Read(p,room,reading,Turn));
             }
         }catch(Exception e){
             fieldAt=now+2500;Stats.Issue("战术推演暂不可用",e);

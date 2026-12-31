@@ -18,7 +18,7 @@ internal sealed partial class Bridge
     static int Power(Creature actor,string key)=>
         actor.Powers.FirstOrDefault(x=>x.Id.Entry==key)?.Amount??0;
 
-    TurnStudy PlanTurn(Player p,NCombatRoom room,Decision d,Threat live,bool preview)
+    TurnStudy PlanTurn(Player p,NCombatRoom room,Decision d,Threat live,bool preview,int firstOnly=-1)
     {
         var hand=p.PlayerCombatState;
         var hero=p.Creature;
@@ -44,6 +44,7 @@ internal sealed partial class Bridge
         for(int i=0;i<d.Choices.Count;i++){
             var a=d.Choices[i];
             if(a.Kind==ActionKind.UsePotion && a.A is PotionModel bottle){
+                if(firstOnly>=0)continue;
                 if(!preview && (!lethal || Policy[Channel.Potion]==Rule.Manual))continue;
                 if(!PotionFocus.CanAct(p,a,out int slot) || bottle.GetType().Assembly!=typeof(PotionModel).Assembly)continue;
                 string id=bottle.Id.Entry;
@@ -95,6 +96,6 @@ internal sealed partial class Bridge
                 Hits:hits,AppliesVulnerable:apply,Vulnerable:vulnerable,HpCost:Base("HpLoss"),Verified:verified,ChoiceIndex:i));
         }
         if(!preview && actions.Count>18)return null;
-        return new TurnStudy(live,live.Turn,hand.Stars,actions,ModFacts.CardPlaysLeft(p));
+        return new TurnStudy(live,live.Turn,hand.Stars,actions,ModFacts.CardPlaysLeft(p),firstOnly);
     }
 }
