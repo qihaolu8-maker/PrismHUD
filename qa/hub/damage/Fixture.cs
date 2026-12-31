@@ -7,14 +7,23 @@ using MegaCrit.Sts2.Core.Entities.Players;
 
 namespace MegaCrit.Sts2.Core.Combat {
     internal readonly record struct CombatId(int Value);
-    internal interface ICombatState { bool IsLiveCombat(); }
+    internal enum CombatSide {None,Player,Enemy}
+    internal enum PlayerTurnPhase {None,Start,AutoPrePlay,Play,AutoPostPlay,End}
+    internal interface ICombatState {
+        bool IsLiveCombat();
+        int RoundNumber {get;}
+        CombatSide CurrentSide {get;}
+    }
     internal class Battle:ICombatState {
         internal bool Live=true;
         public bool IsLiveCombat()=>Live;
+        public int RoundNumber {get;set;}=1;
+        public CombatSide CurrentSide {get;set;}=CombatSide.Player;
     }
     internal class CombatManager {
         internal static CombatManager Instance=new();
         internal bool IsInProgress=true,IsEnding;
+        internal bool IsStarting,IsEnemyTurnStarted,EndingPlayerTurnPhaseOne,EndingPlayerTurnPhaseTwo;
         internal CombatId? CurrentCombatId=new CombatId(1);
         internal CombatHistory History=new();
     }
@@ -31,12 +40,25 @@ namespace MegaCrit.Sts2.Core.Entities.Players {
     internal class Player {
         internal Creature Creature=new();
         internal int TurnNumber=1;
+        internal PlayerTurnPhase Phase=PlayerTurnPhase.Play;
         internal Player PlayerCombatState;
         internal Player(){PlayerCombatState=this;}
     }
 }
 namespace MegaCrit.Sts2.Core.Combat.History {
-    internal record CombatHistoryEntry;
+    internal record CombatHistoryEntry {
+        internal int Round;
+        internal CombatSide Side;
+        internal (Player Actor,int Number)[] Turns;
+        internal static int PredicateCalls;
+        // Mirror the SDK predicate (0x0600616C); do not equate round with turn.
+        internal bool HappenedThisTurn(ICombatState state){
+            PredicateCalls++;
+            if(state.CurrentSide!=Side || state.RoundNumber!=Round)return false;
+            foreach(var t in Turns)if(t.Actor.PlayerCombatState?.TurnNumber!=t.Number)return false;
+            return true;
+        }
+    }
     internal class CombatHistory {
         internal IEnumerable<CombatHistoryEntry> Entries=new HistoryList();
     }
