@@ -96,10 +96,10 @@ internal static class LinkHealth
         return [new("重启房间",ms<0?"":Label((Key)key.GetValue(null)))];
     }
 
-    internal static LinkReport Inspect(string fullKey,string combatKey)
+    internal static LinkReport Inspect(string fullKey,string combatKey,bool refresh=false)
     {
         ulong now=Time.GetTicksMsec();
-        if(cached!=null && now>=checkedAt && now-checkedAt<1000)return cached;
+        if(!refresh && cached!=null && now>=checkedAt && now-checkedAt<1000)return cached;
         var loaded=AppDomain.CurrentDomain.GetAssemblies().Where(a=>!a.IsDynamic)
             .ToLookup(a=>a.GetName().Name,StringComparer.Ordinal);
         var rows=new LinkRow[4];

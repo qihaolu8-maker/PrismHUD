@@ -23,7 +23,9 @@ internal sealed partial class View
 
     void UpdatePlanning(ulong now){
         bool open=page==Page.Expedition;
-        b.ReadBuild(now,open||page==Page.Deck,!settingsOpen&&buildHints);
+        bool offers=page==Page.Mods && modTab==2;
+        b.ReadBuild(now,open||page==Page.Deck||offers,!settingsOpen&&buildHints,offers);
+        if(page==Page.Mods)b.ReadCompatibility(now,modTab,false);
         b.ReadOperations(now,open);
         b.UpdateAdaptive(now,page==Page.Study && fieldTab==4);
         if(!open){operationsIndex=0;ownedGear=false;}

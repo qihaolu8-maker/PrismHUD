@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 4.0.1 · 高速接管修正",
+  "name": "棱镜 4.1.0 · 模组适配中心",
   "author": "Prism HUD",
-  "description": "修正连续出牌时的战况滞后、意图切换误停与重复动作等待。危险暂停、手动确认和存档保护保持生效。",
-  "version": "4.0.1",
+  "description": "查看已加载的模组与接口状态，分解卡牌、药水、遗物和多重附魔效果，核对模型词表与独立规则评分。",
+  "version": "4.1.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

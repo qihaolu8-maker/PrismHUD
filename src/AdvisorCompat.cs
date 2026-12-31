@@ -34,6 +34,8 @@ internal static partial class AdvisorCompat
     static MethodInfo findSession;
     static Type changed;
     static HashSet<string> knownRelics;
+    static ModelVocabulary vocabulary;
+    internal static bool? InVocabulary(string category,string entry)=>vocabulary?.Contains(category,entry);
     static ulong refreshShop, mismatchAt;
     static bool encoderReady, awaitingChestRead;
     internal static bool Ready=>encoderReady;
@@ -75,6 +77,7 @@ internal static partial class AdvisorCompat
                 Path.GetDirectoryName(advisor.Location),"spirenet","vocab.json")));
             knownRelics=vocab.RootElement.GetProperty("categories").GetProperty("relic")
                 .GetProperty("entries").EnumerateArray().Select(e=>e.GetString()).ToHashSet(StringComparer.Ordinal);
+            vocabulary=new ModelVocabulary(vocab.RootElement);
             Hooks.Patch(Target("SpireNetObservation","CreateDecision"),prefix:Patch(nameof(EncodeChest)));
             if(advisor.ManifestModule.ModuleVersionId==PlayableEnergy.Adapter)
             {

@@ -77,7 +77,17 @@ internal static class ModFacts
         return type.Assembly==typeof(RelicModel).Assembly ||
             type.Module.ModuleVersionId==Supported && type.Namespace=="BetterExperience" ? Id(r):"";
     }
-    static readonly Lazy<Func<CardModel,IEnumerable<EnchantmentModel>>> Extras=new(Bind);
+    static Lazy<Func<CardModel,IEnumerable<EnchantmentModel>>> Extras=new(Bind);
+    internal static void RecheckExtras()=>Extras=new(Bind);
+    internal static bool HasExtraInterface(Assembly assembly)
+    {
+        if(assembly.IsDynamic || assembly.GetName().Name!="BetterExperience" ||
+           assembly.ManifestModule.ModuleVersionId!=Supported)return false;
+        var method=assembly.GetType("BetterExperience.MultiEnchantmentPatches")?
+            .GetMethod("GetExtraEnchantments",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public,
+                null,new[]{typeof(CardModel)},null);
+        return method?.MetadataToken==0x060004E7 && method.ReturnType==typeof(IEnumerable<EnchantmentModel>);
+    }
     static readonly FieldInfo MomentumDamage=typeof(Momentum).GetField("_extraDamage",
         BindingFlags.Instance|BindingFlags.NonPublic);
 
@@ -85,9 +95,11 @@ internal static class ModFacts
     // via ConditionalWeakTable.TryGetValue. Never call an attachment/preview hook.
     static Func<CardModel,IEnumerable<EnchantmentModel>> Bind()
     {
-        var assembly=AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a=>
-            !a.IsDynamic&&a.GetName().Name=="BetterExperience");
-        if(assembly==null)return _=>Array.Empty<EnchantmentModel>();
+        var matches=AppDomain.CurrentDomain.GetAssemblies().Where(a=>
+            !a.IsDynamic&&a.GetName().Name=="BetterExperience").Take(2).ToArray();
+        if(matches.Length==0)return _=>Array.Empty<EnchantmentModel>();
+        if(matches.Length!=1)return null;
+        var assembly=matches[0];
         if(assembly.ManifestModule.ModuleVersionId!=Supported)return null;
         const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
         // Read the already applied flags, not pending UI edits or a disk file.
@@ -106,6 +118,7 @@ internal static class ModFacts
         return method.CreateDelegate<Func<CardModel,IEnumerable<EnchantmentModel>>>();
     }
 
+    internal static IEnumerable<EnchantmentModel> ExtraEnchantments(CardModel c)=>Extras.Value?.Invoke(c);
     internal static string EnchantmentKey(CardModel card)=>Read(card,false).Key;
     internal static EnchantFacts Enchantments(CardModel card)=>Read(card,true);
 
@@ -113,7 +126,7 @@ internal static class ModFacts
     {
         if(card==null)return EnchantFacts.Unavailable;
         try{
-            var extras=Extras.Value?.Invoke(card);
+            var extras=ExtraEnchantments(card);
             return extras==null?EnchantFacts.Unavailable:Describe(card,extras,quantify);
         }
         catch(Exception){
@@ -151,19 +164,26 @@ internal static class ModFacts
             if(e.Amount is <0 or >100000 || e.Status!=EnchantmentStatus.Normal){
                 unknown=true;return true;
             }
-            if(e is Sharp or Vigorous){
+            if(e.GetType()==typeof(Sharp) || e.GetType()==typeof(Vigorous)){
                 if(card.DynamicVars.TryGetValue("Damage",out var hit) && hit is DamageVar d &&
                    d.Props.IsPoweredAttack())damage+=e.Amount;
                 else unknown=true;
             }
-            else if(e is Nimble && card.DynamicVars.TryGetValue("Block",out var guard) && guard is BlockVar)
+            else if(e.GetType()==typeof(Nimble) && card.DynamicVars.TryGetValue("Block",out var guard) && guard is BlockVar)
                 block+=e.Amount;
             else unknown=true;
             return true;
         }
-        if(card.Enchantment is { } primary && !Add(primary))return EnchantFacts.Unavailable;
-        foreach(var extra in extras)
-            if(card.Enchantment==null || !Add(extra))return EnchantFacts.Unavailable;
+        var primary=card.Enchantment;
+        if(primary!=null && !Add(primary))return EnchantFacts.Unavailable;
+        EnchantmentModel prior=null;
+        foreach(var extra in extras){
+            // Duplicate handles are ambiguous for automation. Do not count
+            // one bonus twice; distinct instances may still share an ID.
+            if(primary==null || ReferenceEquals(primary,extra) || ReferenceEquals(prior,extra) || !Add(extra))
+                return EnchantFacts.Unavailable;
+            prior=extra;
+        }
         return new(key?.ToString()??"",count,damage,block,unknown);
     }
 }

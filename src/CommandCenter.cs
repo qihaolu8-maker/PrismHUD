@@ -6,7 +6,7 @@ namespace PrismHUD;
 
 internal sealed partial class View
 {
-    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition,Versions }
+    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition,Versions,Mods }
     Page page;
     readonly Dictionary<int,Rect2> areas=new();
     readonly Dictionary<int,string> hints=new();
@@ -40,7 +40,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition or Page.Appearance=>814,Page.Monitor=>816,Page.Versions=>676,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition or Page.Appearance=>814,Page.Monitor or Page.Mods=>816,Page.Versions=>676,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -133,6 +133,7 @@ internal sealed partial class View
 
     internal void Suspend()
     {
+        b.DropCompatibility();
         CloseMeterEditor();
         counter.Hide();
         totals.Reset();
@@ -154,6 +155,7 @@ internal sealed partial class View
 
     void ShowPage(Page target)
     {
+        if(page==Page.Mods && target!=page)b.DropCompatibility();
         if(page==Page.Suite && target!=Page.Suite)CloseMeterEditor();
         if(target==Page.Expedition && page!=target)operationsTab=-1;
         if(page==Page.Suite || target==Page.Suite){
@@ -185,6 +187,8 @@ internal sealed partial class View
 
     void Activate(int id)
     {
+        if(id==280 && (page==Page.Monitor || page==Page.Study && fieldTab==4)){EnterMods();return;}
+        if(page==Page.Mods && id is 2 or 13 or >=281 and <=308){ModPress(id);return;}
         if(id==250 && page==Page.Monitor){ShowPage(Page.Versions);return;}
         if(page==Page.Versions && id is 2 or 13 or >=251 and <=253){ReleasePress(id);return;}
         if(id==162){ShowPage(Page.Expedition);return;}
@@ -286,17 +290,20 @@ internal sealed partial class View
         float tabWidth=(W-56)/5;
         for(int i=0;i<Pages.Length;i++)
             Chip(i switch {3=>14,4=>162,_=>i+10},new Rect2(16+i*(tabWidth+6),61,tabWidth,35),Pages[i],
-                i==4?page==Page.Expedition:(int)page==i+1||page==Page.Appearance&&i==1||page==Page.Versions&&i==2);
+                i==4?page==Page.Expedition:(int)page==i+1||page==Page.Appearance&&i==1||
+                    (page is Page.Versions or Page.Mods)&&i==2);
         if(page==Page.Drive)DrivePage();
         if(page==Page.Display)DisplayPage();
         if(page==Page.Appearance)AppearancePage();
         if(page==Page.Monitor)MonitorPage();
+        if(page==Page.Mods)DrawMods();
         if(page==Page.Versions)VersionsPage();
         if(page==Page.Deck)DeckPage();
         if(page==Page.Study)FieldPage();
         if(page==Page.Suite)DrawSuite();
         if(page==Page.Expedition)DrawOperations();
-        Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":page==Page.Versions?"返回运行监控":nativeSettings?"返回战术中枢":"返回分析   ·   接管需手动开启",true);
+        Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":page==Page.Mods&&modReturn==Page.Study?"返回自适应":
+            page is Page.Versions or Page.Mods?"返回运行监控":nativeSettings?"返回战术中枢":"返回分析   ·   接管需手动开启",true);
     }
 
     void DrawToolbar()
@@ -466,7 +473,8 @@ internal sealed partial class View
         Chip(250,new Rect2(W-17-toolsWidth,365,toolsWidth,36),releaseFeed.State==ReleaseState.Newer?"发现新版":"版本与回退",true,
             "手动检查 GitHub 正式版本，查看离线回退说明。");
         Text("模组联动",18,429,112,16,White,heavy);
-        Text("已识别的快捷键",152,429,W-174,14,Muted,sans,HorizontalAlignment.Right);
+        if(W>=460)Text("已识别的快捷键",130,429,W-293,14,Muted,sans,HorizontalAlignment.Right);
+        Chip(280,new Rect2(W-149,412,132,32),"模组适配中心  ›",true,"查看已加载清单、版本和按键冲突，分解物品效果，核对词表外候选。");
         float split=W*.41f;
         for(int i=0;i<links.Rows.Length;i++){
             var row=links.Rows[i];float y=463+31*i;

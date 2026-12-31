@@ -125,7 +125,7 @@ internal sealed partial class View
             ShowPage(Page.Hub);
             if(b.Driving){ShowPage(Page.Home);return;}
         }
-        else if(id==2&&settingsOpen)ShowPage(InDesk?Page.Home:page==Page.Appearance?Page.Display:
+        else if(id==2&&settingsOpen)ShowPage(page==Page.Mods?modReturn:InDesk?Page.Home:page==Page.Appearance?Page.Display:
             page==Page.Versions?Page.Monitor:Page.Hub);
         else if(!InDesk)return;
         else if(id==9)EnterField();

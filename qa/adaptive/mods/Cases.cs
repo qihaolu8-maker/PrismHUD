@@ -81,7 +81,13 @@ public static class AdaptiveCases
         Check(Read().Rows.Single().Detail.Contains("+3")&&Read().CanRetry,"verified enchantment");
         a.Enchantment=Foreign<Sharp>();a.Enchantment.Amount=9;
         Check(Unknown()&&Read().Rows.Single().Detail.Contains("SampleContent"),"derived modifier is not certified");
+        var derived=ModFacts.Describe(a,[],true);
+        Check(derived.Unknown&&derived.Damage==0,"derived modifier cannot provide the damage delta");
         a.Enchantment=new Sharp{Amount=3};
+        var same=new Sharp{Amount=3};
+        Check(!ModFacts.Describe(a,[a.Enchantment],true).Complete,"do not count the same primary twice");
+        Check(!ModFacts.Describe(a,[same,same],true).Complete,"repeated extra instance is not a unique layer");
+        Check(ModFacts.Describe(a,[same],true).Damage==6,"same type and amount on different instances stack");
         var multi=ModFacts.Describe(a,[new Nimble{Amount=2},new Vigorous{Amount=1}],true);
         AdaptiveFacts Enchant(EnchantFacts fx){
             var scan=new AdaptiveScan();

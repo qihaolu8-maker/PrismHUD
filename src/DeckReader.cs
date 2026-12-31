@@ -20,7 +20,7 @@ internal sealed partial class Bridge
     Player deckOwner;
     IScreenContext deckScene;
     ulong nextProfile;
-    bool panelRead;
+    bool panelRead,profileOnly;
     ulong retryDeck;
     Choice comparedChoice;
     int lastGold;
@@ -145,7 +145,7 @@ internal sealed partial class Bridge
         nextProfile=0;BuildHint="";panelRead=false;
     }
 
-    internal void ReadBuild(ulong now,bool panel,bool inline)
+    internal void ReadBuild(ulong now,bool panel,bool inline,bool onlyProfile=false)
     {
         BuildHint="";
         if(now<retryDeck)return;
@@ -165,14 +165,18 @@ internal sealed partial class Bridge
             if(!panel && model?.Kind is not (ActionKind.SelectCard or ActionKind.PickCardReward or ActionKind.Buy)){
                 ClearBuild();return;
             }
-            bool refresh=!ReferenceEquals(deckOwner,p) || !ReferenceEquals(deckScene,scene) ||
+            bool refresh=profileOnly!=onlyProfile || !ReferenceEquals(deckOwner,p) || !ReferenceEquals(deckScene,scene) ||
                 now>=nextProfile || panelRead!=panel || Profile?.Count!=p.Deck.Cards.Count ||
                 Profile?.Relics!=p.Relics.Count || lastGold!=p.Gold;
             if(refresh){
-                Profile=Scan(p);
+                profileOnly=onlyProfile;
+                Profile=onlyProfile?OfferProfile(p):Scan(p);
                 deckOwner=p;deckScene=scene;panelRead=panel;lastGold=p.Gold;nextProfile=now+500;
                 Comparison=null;
             }
+            // The compatibility view reads the already rendered quote. Do not
+            // run the normal card comparison or pricing hooks for this page.
+            if(onlyProfile)return;
             if(panel){
                 if(refresh || !(ReferenceEquals(comparedChoice,model)||Same(comparedChoice,model))){
                     Comparison=Compare(scene,p,decision,model);

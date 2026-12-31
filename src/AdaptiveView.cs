@@ -85,7 +85,8 @@ internal sealed partial class View
         AdaptiveFooter(search.Truncated?"搜索已截断 · 不代表最优解，不预测抽牌":"逐步复核 · 不预测抽牌，不抵扣预计击杀",search.Truncated?Amber:Muted);
     }
     void DrawAdaptiveFacts(AdaptiveFacts facts){
-        Text(facts.Summary,17,214,W-34,17,White,heavy);
+        Text(facts.Summary,17,214,W-154,17,White,heavy);
+        Chip(280,new R(W-133,202,117,33),"适配中心  ›",true,"查看完整模组清单、物品效果与候选规则分。");
         Text($"冲突 {facts.ConflictCount} 项   /   未核实 {facts.UnknownCount} 项",17,238,W-34,14,
             facts.UnknownCount+facts.ConflictCount>0?Amber:Muted);
         if(facts.Rows.Length==0)FieldEmpty("未发现额外适配项","仍需按可见意图、目标和牌面逐步核对");
