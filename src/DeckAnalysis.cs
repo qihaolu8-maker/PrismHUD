@@ -29,7 +29,7 @@ internal sealed record DeckOffers(string Title,DeckPick[] Items,int Gold);
 
 // Conservative, version-specific pairs. A starter attack or a generic skill
 // is not an engine. An enabling card should not be counted as its own payoff.
-internal sealed class DeckProfile
+internal sealed partial class DeckProfile
 {
     sealed record Path(string Name,HashSet<string> Inputs,HashSet<string> Outputs,HashSet<string> Gear,bool Zero,bool Chain)
     {

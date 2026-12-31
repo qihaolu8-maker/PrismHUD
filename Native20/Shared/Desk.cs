@@ -8,8 +8,8 @@ internal sealed partial class Skin
     internal static readonly R Center=new(326,166,948,568),Close=new(1204,182,50,48);
     internal static readonly R Full=new(840,650,186,54),Battle=new(1040,650,198,54);
     internal static readonly R LessDelay=new(716,571,36,32),MoreDelay=new(912,571,36,32);
-    internal static R Tab(int i)=>new(640+i*94,185,89,40);
-    static readonly string[] tabs={"接管策略","显示设置","运行监控","牌组雷达","推演复盘","模组联动"};
+    internal static R Tab(int i)=>new(592+i*87,185,83,40);
+    static readonly string[] tabs={"接管策略","显示设置","运行监控","牌组雷达","推演复盘","模组联动","全局运营"};
     static int TabId(int i)=>i>=4?i+5:i+3;
     // Hit map shared by the real control and the offline test harness.
     internal static int Hit(V pos,Situation s)
@@ -38,6 +38,9 @@ internal sealed partial class Skin
             case 2:
                 d.Path(ink,1.8f,At(-9,1),At(-5,1),At(-2,-6),At(1,6),At(4,-1),At(9,-1));break;
             case 4:Icon(Glyph.Branch,p,ink,.78f);break;
+            case 6:
+                d.Ring(p,8,ink);
+                d.Path(ink,1.5f,At(-3,5),At(-1,-1),At(4,-5),At(2,2),At(-3,5));break;
             case 5:
                 d.Path(ink,1.4f,At(-6,-5),At(6,0),At(-6,5));
                 d.Circle(At(-6,-5),2.8f,ink);d.Circle(At(-6,5),2.8f,ink);d.Circle(At(6,0),3,ink);break;
@@ -183,19 +186,19 @@ internal sealed partial class Skin
         d.Fill(Deep+"EA",new(328,179),new(339,168),new(1261,168),new(1272,179),new(1272,242),new(328,242));
         d.L(327,243,1273,243,Edge);
         d.L(350,167,514,167,Key,2);
-        Sigil(new V(375,205),22);
-        d.T("战术中枢",416,205,127,26,Snow,Face,-1);
-        d.Box(new R(545,190,88,30),s.Signal.Color+"10",s.Signal.Color+"43",6);
-        d.Circle(new V(557,205),3.5f,s.Signal.Color);
-        d.T(s.Signal.Text,567,205,61,14,s.Signal.Color,Typeface.UI,-1);
+        Sigil(new V(367,205),20);
+        d.T("战术中枢",397,205,100,22,Snow,Face,-1);
+        d.Box(new R(497,190,88,30),s.Signal.Color+"10",s.Signal.Color+"43",6);
+        d.Circle(new V(508,205),3.5f,s.Signal.Color);
+        d.T(s.Signal.Text,518,205,62,14,s.Signal.Color,Typeface.UI,-1);
         if(s.AllowSettings){
             for(int i=0;i<tabs.Length;i++){
                 bool over=hover==TabId(i);
                 var tab=Tab(i);
-                bool suite=i==5;
+                bool suite=i==6;
                 d.Box(tab,over?Key+"24":suite?Key+"12":"122738",over?Key:suite?Key+"99":"2B4C60",6);
-                TabGlyph(i,new V(tab.Position.X+15,205),over?Snow:Key);
-                d.T(tabs[i],tab.Position.X+25,205,tab.Size.X-29,14,over||suite?Key:Snow);
+                TabGlyph(i,new V(tab.Position.X+13,205),over?Snow:Key);
+                d.T(tabs[i],tab.Position.X+23,205,tab.Size.X-26,13,over||suite?Key:Snow);
             }
         }else d.T(s.Location,655,205,512,18,Silver,Typeface.UI,1);
         if(hover==2)d.Box(Close.Grow(-6),"233E54",null,5);

@@ -129,6 +129,7 @@ internal sealed partial class View
         else if(!InDesk)return;
         else if(id==9)EnterField();
         else if(id==10)ShowPage(Page.Suite);
+        else if(id==11)ShowPage(Page.Expedition);
         else if(id is >=3 and <=6)ShowPage((Page)(id-2));
         else if(id is 7 or 8){
             b.Speed.Value=Math.Clamp(b.Speed.Value+(id==7?1:-1),0,29);
@@ -142,7 +143,7 @@ internal sealed partial class View
         // blank modal for an extra advisor refresh.
         var now=Time.GetTicksMsec();
         b.UpdateField(now,page==Page.Study);
-        b.ReadBuild(now,page==Page.Deck,!settingsOpen&&buildHints);
+        UpdatePlanning(now);
         TryPresentFusion(now);
     }
 

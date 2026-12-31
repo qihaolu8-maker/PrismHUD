@@ -72,6 +72,11 @@ internal static class ModFacts
     }
 
     static readonly Guid Supported=new("c054577a-95b0-4390-882b-8647463d4f68");
+    internal static string RelicKey(RelicModel r){
+        var type=r.GetType();
+        return type.Assembly==typeof(RelicModel).Assembly ||
+            type.Module.ModuleVersionId==Supported && type.Namespace=="BetterExperience" ? Id(r):"";
+    }
     static readonly Lazy<Func<CardModel,IEnumerable<EnchantmentModel>>> Extras=new(Bind);
     static readonly FieldInfo MomentumDamage=typeof(Momentum).GetField("_extraDamage",
         BindingFlags.Instance|BindingFlags.NonPublic);

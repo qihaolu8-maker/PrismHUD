@@ -6,11 +6,11 @@ namespace PrismHUD;
 
 internal sealed partial class View
 {
-    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite }
+    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition }
     Page page;
     readonly Dictionary<int,Rect2> areas=new();
     readonly Dictionary<int,string> hints=new();
-    static readonly string[] Pages={"接管策略","显示设置","运行监控","牌组雷达"};
+    static readonly string[] Pages={"接管策略","显示设置","运行监控","牌组雷达","全局运营"};
     static readonly string[] DockNames={"智能避让","固定位置","极简条"};
     static readonly (int Id,string Name)[] Toggles={
         (50,"战况预测"),(51,"卡牌强提示"),(52,"结束回合强提示"),(53,"目标高光与箭头"),(54,"商店购买提示"),
@@ -40,7 +40,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite=>814,Page.Monitor=>816,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition=>814,Page.Monitor=>816,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -140,6 +140,7 @@ internal sealed partial class View
         relicAura.Dispose();
         b.ClearOption();
         b.ClearBuild();
+        b.ReadOperations(0,false);
         beacon.Visible=false;
         if(settingsOpen){page=Page.Home;PilotGuard.InSettings=false;}
         if(PilotGuard.Confirmation.Waiting)PilotGuard.Halt("");
@@ -150,6 +151,7 @@ internal sealed partial class View
 
     void ShowPage(Page target)
     {
+        if(target==Page.Expedition && page!=target)operationsTab=-1;
         if(page==Page.Suite || target==Page.Suite){
             restart.Cancel();suiteAt=0;
         }
@@ -178,6 +180,8 @@ internal sealed partial class View
 
     void Activate(int id)
     {
+        if(id==162){ShowPage(Page.Expedition);return;}
+        if(page==Page.Expedition && id>=163){OperationPress(id);return;}
         if(id==148){ShowPage(Page.Suite);return;}
         if(page==Page.Suite && id is >=149 and <=158){SuitePress(id);return;}
         if(id==118){EnterField();return;}
@@ -272,8 +276,10 @@ internal sealed partial class View
         float top=Math.Min(105,(W-272)/2);
         Chip(118,new Rect2(151,11,top,31),top<67?"复盘":"推演复盘",page==Page.Study,"回合推演、路线规划和对局复盘。");
         Chip(148,new Rect2(156+top,11,top,31),top<67?"联动":"模组联动",page==Page.Suite,"本场伤害、游戏加速和手动重启房间。");
-        float tabWidth=(W-50)/4;
-        for(int i=0;i<Pages.Length;i++)Chip(i==3?14:i+10,new Rect2(16+i*(tabWidth+6),61,tabWidth,35),Pages[i],(int)page==i+1||page==Page.Appearance&&i==1);
+        float tabWidth=(W-56)/5;
+        for(int i=0;i<Pages.Length;i++)
+            Chip(i switch {3=>14,4=>162,_=>i+10},new Rect2(16+i*(tabWidth+6),61,tabWidth,35),Pages[i],
+                i==4?page==Page.Expedition:(int)page==i+1||page==Page.Appearance&&i==1);
         if(page==Page.Drive)DrivePage();
         if(page==Page.Display)DisplayPage();
         if(page==Page.Appearance)AppearancePage();
@@ -281,6 +287,7 @@ internal sealed partial class View
         if(page==Page.Deck)DeckPage();
         if(page==Page.Study)FieldPage();
         if(page==Page.Suite)DrawSuite();
+        if(page==Page.Expedition)DrawOperations();
         Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":nativeSettings?"返回战术中枢":"返回分析   ·   接管需手动开启",true);
     }
 
