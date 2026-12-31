@@ -45,7 +45,8 @@ internal sealed partial class View
         Rect(15,y+14,3,14,accent);
         Text(f.Caption,25,y+21,82,15,accent,heavy);
         string hp=f.HP<=0?"—":$"{f.HP} → {f.Remaining?.ToString()??"?"}";
-        Text((b.SelfHitPreview?"未用药 ":"生命 ")+hp,103,y+21,W-206,15,White,heavy,HorizontalAlignment.Center);
+        Text(b.CandleCost?"估损未计自伤":(b.SelfHitPreview?"未用药 ":"生命 ")+hp,103,y+21,W-206,15,
+            b.CandleCost?Amber:White,heavy,HorizontalAlignment.Center);
         Text(f.PlayerTurn?$"能量 {f.Energy}":"—",W-96,y+21,78,15,Sky,heavy,HorizontalAlignment.Right);
         float width=(W-36)/3;
         void Metric(int index,string name,string value,Color color)

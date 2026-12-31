@@ -1,10 +1,12 @@
 # Offline only. Reuse the same synthetic actors as the readout test. No engine, plugin, or save is loaded.
-param([switch]$Timing)
+param([switch]$Timing,[switch]$Candle)
 $ErrorActionPreference='Stop'
+if($Timing -and $Candle){throw 'Choose one gate fixture per process'}
 $root=(Resolve-Path "$PSScriptRoot\..\..\..").Path
-$production='PilotGuard','PilotWatch','TacticalCore','Projection','CombatReadout','ThreatOrder','PotionFocus','FoulGuard'
+$production='PilotGuard','PilotWatch','TacticalCore','Projection','CombatReadout','ThreatOrder','PotionFocus','FoulGuard','CandleGuard'
 $paths=@($production|%{"$root\src\$_.cs"})+"$root\qa\revive\RespawnProbe.cs"+"$PSScriptRoot\Fakes.cs"+"$PSScriptRoot\Cases.cs"
 if($Timing){$paths+="$root\qa\timing\intent\Cases.cs"}
+if($Candle){$paths+="$root\qa\candle\guard\Cases.cs"}
 $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(
     foreach($path in $paths){
         $source=[io.file]::ReadAllText($path)
@@ -30,7 +32,10 @@ try{
     $result=$assembly.Emit($ms)
     if(!$result.Success){$result.Diagnostics|? Severity -eq 'Error'|% ToString;throw 'Gate probe failed to compile'}
     $loaded=[reflection.assembly]::Load($ms.ToArray())
-    if($Timing){
+    if($Candle){
+        $probe=$loaded.GetType('CandleCases')
+        "Blue Candle candidate filter and PilotGuard.Allow: $($probe.GetMethod('Run').Invoke($null,$null)) assertions passed"
+    }elseif($Timing){
         $clock=$loaded.GetType('IntentCases')
         foreach($speed in 3,10,20){
             "Synthetic $($speed)x intent gate: $($clock.GetMethod('Run').Invoke($null,@($speed))) assertions passed"

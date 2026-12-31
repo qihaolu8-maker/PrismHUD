@@ -31,6 +31,8 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal string ThreatHint {get;init;}="";
     internal string Limit {get;init;}="";
     internal bool SelfHitPreview {get;init;}
+    internal bool CandleCost {get;init;}
+    internal bool CandleReviewing {get;init;}
     internal bool ProtectedEvent {get;init;}
     internal int StoppedMode {get;init;}
     internal bool Rechecking {get;init;}

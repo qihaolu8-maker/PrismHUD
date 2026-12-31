@@ -359,9 +359,10 @@ internal static class PilotGuard
                 Halt("药水或目标已改变，请手动核对");return false;
             }
             if(AdvisorCompat.BloomPaused || !CheckOption(__0,action))return false;
-            if(ui.Policy.Guard && action.Kind==ActionKind.PlayCard && __0.Creature.CurrentHp<=1 &&
-               action.A is MegaCrit.Sts2.Core.Models.CardModel card && PlayableEnergy.Candle(card)){
-                Halt("蓝蜡烛打出诅咒会受到 1 点伤害，请手动确认");
+            // Recheck live HP even with the optional end-turn guard off:
+            // the card may have been scored before HP dropped to one.
+            if(CandleGuard.Fatal(__0,action)){
+                Halt(CandleGuard.Stop);
                 return false;
             }
             var which=Classify(__1,action);

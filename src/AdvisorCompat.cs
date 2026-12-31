@@ -91,6 +91,10 @@ internal static partial class AdvisorCompat
             QuickWarm.Install(Hooks,Target,bridge);
             if(advisor.ManifestModule.ModuleVersionId==PlayableEnergy.Adapter){
                 try{
+                    ui.BindCandleClear(Target("RecommendationVisuals","ClearAdvice"));
+                    Hooks.Patch(Target("RecommendationVisuals","Show"),postfix:Patch(nameof(AfterVisual)));
+                }catch(Exception e){bridge.Stats.Issue("蓝蜡烛旧高光清理不可用",e);}
+                try{
                     Hooks.Patch(Target("RecommendationVisuals","Show"),prefix:Patch(nameof(ShowTactic)));
                     Hooks.Patch(Target("RunReview","Observe"),prefix:Patch(nameof(RankBattle)));
                     bridge.PlannerReady=true;
@@ -274,6 +278,7 @@ internal static partial class AdvisorCompat
 
     static void AfterRead(Player __0,ref Decision __result,ReadPoint __state)
     {
+        ui.ResetCandleMenu();
         bool solo=RunManager.Instance.IsSingleplayerOrFakeMultiplayer;
         if(solo && ui.Driving && PilotGuard.Watch.Expired(Time.GetTicksMsec())){
             PilotGuard.Halt("读取超时，已交还控制");
@@ -305,9 +310,23 @@ internal static partial class AdvisorCompat
             }
         }
         if(__result!=null && !PilotGuard.FilterReserved(__0,__result))__result=null;
+        if(CandleGuard.Filter(__0,__result)){
+            bool manual=CandleGuard.NeedsReview(__result);
+            ui.NoteCandleMenu(__state,manual);
+            if(manual){
+                if(ui.Driving || PilotGuard.Confirmation.Waiting)PilotGuard.Halt(CandleGuard.Manual);
+                __result=null;
+            }
+        }
         ui.CompareRetry(__0,__result,__state);
         if(!PilotGuard.Watch.Observe(__state,PilotGuard.Sample(__0),__result))__result=null;
         ui.ObserveField(__state,__result);
+    }
+
+    static void AfterVisual(object __instance)
+    {
+        if(ui!=null && RunManager.Instance?.IsSingleplayerOrFakeMultiplayer==true)
+            ui.DropCandleGlow(__instance);
     }
 
     static void FilterRead(Player __0,ref Decision __result)

@@ -8,12 +8,12 @@ internal sealed partial class Skin
 {
     const string Ice="97CBFF", Sea="78E8C1", Night="071420", Steel="8DABBE";
     enum Glyph { Blade, Hourglass, Cards, Shop, Choice, Bottle, Shield, Warning, Lock, Focus, Branch }
-    static Glyph Mark(Situation s)=>s.ProtectedEvent?Glyph.Shield:s.EndRisk?Glyph.Warning:
+    static Glyph Mark(Situation s)=>s.ProtectedEvent?Glyph.Shield:s.EndRisk||s.CandleReviewing?Glyph.Warning:
         s.Potion.Length>0?Glyph.Bottle:s.Intent switch{
             Intent.Shop or Intent.Blitz=>Glyph.Shop,Intent.Grid=>Glyph.Cards,
             Intent.End=>Glyph.Hourglass,Intent.Play=>Glyph.Blade,_=>Glyph.Choice
         };
-    string Tint(Situation s)=>s.ProtectedEvent?Sea:s.Discard||s.EndRisk&&s.Hit.Level==Danger.Lethal?
+    string Tint(Situation s)=>s.ProtectedEvent?Sea:s.CandleReviewing||s.Discard||s.EndRisk&&s.Hit.Level==Danger.Lethal?
         Coral:s.Intent is Intent.End or Intent.Blitz?Sun:Key;
 
     // All glyphs share a 24-unit square. Lines stay crisp at the HUD zoom;
@@ -88,6 +88,7 @@ internal sealed partial class Skin
 
     static string RailLabel(Situation s)
     {
+        if(s.CandleReviewing)return "自伤保护";
         if(s.ProtectedEvent)return "事件保护";
         if(s.EndRisk)return s.Hit.Level==Danger.Lethal?"致命风险":"回合复核";
         if(s.Loading)return "模型准备";
@@ -219,7 +220,7 @@ internal sealed partial class Skin
         d.T($"能量 {hit.Energy}",x+col+3,mid,col-6,15,Sun);
         d.T("来袭 "+hit.Damage,x+col*2+3,mid,col-6,15,!hit.Complete?Sun:hit.Incoming>0?"FFB484":Snow);
         d.T($"格挡 {hit.Block}",x+col*3+3,mid,col-6,15,"A7DFFF");
-        d.T("估损 "+hit.LossText,x+col*4+3,mid,col-6,15,!hit.Complete?Sun:hit.Loss>0?Coral:Key);
+        d.T((s.CandleCost?"敌袭估损 ":"估损 ")+hit.LossText,x+col*4+3,mid,col-6,15,!hit.Complete?Sun:hit.Loss>0?Coral:Key);
     }
 
     // Draw the button only when its corresponding live input region is armed.
@@ -263,7 +264,7 @@ internal sealed partial class Skin
         if(s.Loading)detail=s.LoadMs>=5000?"正在初始化":"请稍候";
         else if(s.InferenceMs>=300 && !s.Guarded)detail=$"推理 {s.InferenceMs/1000d:0.0} 秒";
         else if(s.Intent==Intent.Shop && s.Price is int cost && cost<=s.Gold)detail=$"买后剩 {s.Gold-cost} 金";
-        else if(s.SelfHitPreview && s.ForecastEnabled)detail="估损未计自伤";
+        else if((s.SelfHitPreview || s.CandleCost) && s.ForecastEnabled)detail="估损未计自伤";
         else if(s.Battle && s.ForecastEnabled && s.Hit.PlayerTurn)
             detail=s.Hit.Remaining is int left?$"生命 {s.Hit.HP} → {left}":$"生命 {s.Hit.HP} → ?";
         else if(!s.Guarded && s.TopWin && s.Win.HasValue)detail="胜率 "+Situation.P(s.Win);

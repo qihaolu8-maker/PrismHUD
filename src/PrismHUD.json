@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 4.1.0 · 模组适配中心",
+  "name": "棱镜 4.1.1 · 蓝蜡烛濒死保护",
   "author": "Prism HUD",
-  "description": "查看已加载的模组与接口状态，分解卡牌、药水、遗物和多重附魔效果，核对模型词表与独立规则评分。",
-  "version": "4.1.0",
+  "description": "仅剩 1 点生命时，战斗建议会排除蓝蜡烛自伤的诅咒，清理过期高光并复核自动提交。选牌与移除不受影响。",
+  "version": "4.1.1",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

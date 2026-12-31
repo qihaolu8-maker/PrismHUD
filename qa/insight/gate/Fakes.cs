@@ -66,6 +66,7 @@ namespace MegaCrit.Sts2.Core.Runs {
     internal class RunManager {internal static RunManager Instance=new(); internal bool IsPotionUseLocked;}
 }
 namespace MegaCrit.Sts2.Core.Entities.Cards {
+    internal enum CardType {Attack,Skill,Power,Status,Curse}
     internal enum TargetType {None,Self,AnyEnemy,AllEnemies,RandomEnemy,AnyPlayer,AnyAlly,AllAllies,TargetedNoCreature,Osty}
 }
 namespace MegaCrit.Sts2.Core.Entities.Creatures {
@@ -75,7 +76,9 @@ namespace MegaCrit.Sts2.Core.Entities.Potions {
     internal enum PotionUsage {None,CombatOnly,AnyTime,Automatic}
 }
 namespace MegaCrit.Sts2.Core.Models {
-    internal record CardModel(int Cost);
+    internal record CardModel(int Cost,CardType Type=CardType.Attack){
+        public Player Owner=RunSession.Me;
+    }
     internal class PotionModel(TargetType type) {
         public Player Owner=RunSession.Me;
         public bool IsQueued,HasBeenRemovedFromState,PassesCustomUsabilityCheck=true;
@@ -97,6 +100,7 @@ namespace MegaCrit.Sts2.Core.Models {
 namespace MegaCrit.Sts2.Core.Entities.Players {
     public partial class Player {
         internal Run RunState=>RunSession.State;
+        internal bool Candle;
         internal int Gold;
         internal bool CanUseOrRemovePotions=true;
         internal List<PotionModel> PotionSlots=new();
@@ -122,7 +126,9 @@ namespace Sts2Headless {
 namespace PrismHUD {
     internal static class Plugin { public static bool EscapeHub(object e)=>false; }
     internal static partial class ModFacts {public static int CardPlaysLeft(Player p)=>1;}
-    internal static class PlayableEnergy {public static bool Candle(object card)=>false;}
+    internal static class PlayableEnergy {
+        public static bool Candle(CardModel card)=>card?.Type==CardType.Curse && card.Owner?.Candle==true;
+    }
     internal static class ItemRules {public static string Conflict(Player p,Choice a,DecisionKind? k=null)=>null;}
     internal class EventSafety {
         public static bool Reject(Player p,Choice a)=>false;
@@ -137,7 +143,9 @@ namespace PrismHUD {
         internal static PotionOpinion? Evaluate(Player p,Choice c,Threat t)=>Next;
     }
     internal partial class Bridge {
-        internal bool PulsePermit(Player p,Decision d,Choice a)=>!Stalled;
+        internal int GatePasses;
+        internal int? Remap;
+        internal bool PulsePermit(Player p,Decision d,Choice a){GatePasses++;return !Stalled;}
         internal bool Stalled;
         internal void ResetPulse(){Stalled=false;}
         public bool Driving=true,FullActive,UnsafeSave,NativeRequired,Visible=true;
@@ -163,7 +171,10 @@ namespace PrismHUD {
         public bool RememberLethal(Player p,Threat f)=>false;
         public object FrameIdentity(Decision d)=>d.Choices.Count>1?d:null;
         public Threat CurrentThreat(Player p)=>CombatReadout.Read(p);
-        public bool ValidateTactic(Player p,Decision d,ref int i,out bool rescue){rescue=Rescue;return true;}
+        public bool ValidateTactic(Player p,Decision d,ref int i,out bool rescue){
+            if(Remap.HasValue)i=Remap.Value;
+            rescue=Rescue;return true;
+        }
         public bool ValidateCampaign(Player p,Decision d,ref int i,out string ask){ask=null;return true;}
         public DecisionBrief DescribeGate(Player p,Decision d,int original,int i,string kind,Threat t)
             =>new(37,p.TurnNumber,kind,"",d.Choices[i].Label,t.Sources);

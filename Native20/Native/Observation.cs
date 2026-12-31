@@ -111,7 +111,7 @@ internal sealed partial class Bridge
             target="";price=null;
             if(actions.Length>0)actions[0]=new ActionLine(cue.Value.Label,"",actions[0].Probability);
         }
-        if(AwaitingScreen && Shop==null){
+        if(AwaitingScreen && Shop==null && !CandleReviewing){
             actions=new[]{new ActionLine("等待界面稳定","",null)};
             target="";price=null;
         }
@@ -146,7 +146,7 @@ internal sealed partial class Bridge
             Signal=Signal,Theme=Display.Theme,HandSlot=slot,Potion=potion?cue.Value.Tag:"",
             ProtectedEvent=screen is NEventRoom && AdvisorCompat.Events?.Fixed!=null,
             Compare=!abbreviated && !potion && PairCurrent(),
-            Limit=SupplyNote,SelfHitPreview=SelfHitPreview,
+            Limit=SupplyNote,SelfHitPreview=SelfHitPreview,CandleCost=CandleCost,CandleReviewing=CandleReviewing,
             ThreatHint=forecast && intent is Intent.Play or Intent.End && Solo && !abbreviated &&
                 !potion && !loading && !Thinking && !AwaitingScreen && Forecast.Complete &&
                 Forecast.Level!=Danger.Lethal && Enemies is {Rows.Length:>1,Unknown:0,Incoming:>0} sorted &&

@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("4.1.0.0")]
+[assembly: AssemblyVersion("4.1.1.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -347,6 +347,7 @@ internal sealed partial class Bridge
 
     internal void Read()
     {
+        CandleCost=CandleReviewing=false;
         PlanHint="";
         bool hadJourney=Journey!=null;
         Journey=null;
@@ -378,7 +379,7 @@ internal sealed partial class Bridge
         var combatRoom=InCombat?MegaCrit.Sts2.Core.Nodes.Rooms.NCombatRoom.Instance:null;
         var end=combatRoom?.Ui?.EndTurnButton;
         EndBounds=Live(end)?Bounds(end):default;
-        if(!InCombat){Forecast=Threat.Waiting;Enemies=null;forecastClock.Clear();ClearSequence();}
+        if(!InCombat){Forecast=Threat.Waiting;Enemies=null;forecastClock.Clear();ClearSequence();ResetCandleMenu();}
         else
         {
             try{
@@ -435,9 +436,11 @@ internal sealed partial class Bridge
         if(Paused.Length==0 && HandoffStatus.Length>0)Paused=HandoffStatus;
         if(PilotGuard.Watch.Recovering)Paused="正在重新读取界面 · 未提交动作";
         if(Bloom!=null)Paused=Bloom.Reason;
-        if(Solo && InCombat && Paused.Length==0 &&
-           CurrentAdvice() is {Kind:Sts2Headless.ActionKind.PlayCard,A:CardModel card} && PlayableEnergy.Candle(card))
-            Paused="蓝蜡烛 · 打出诅咒另受 1 点伤害";
+        if(Solo && InCombat &&
+           CurrentAdvice() is {Kind:Sts2Headless.ActionKind.PlayCard,A:CardModel card} && PlayableEnergy.Candle(card)){
+            CandleCost=true;
+            if(Paused.Length==0)Paused="蓝蜡烛 · 打出诅咒另受 1 点不可格挡伤害";
+        }
         if(Full && AdvisorCompat.Reviewing)Paused="正在复核遗物 · 可按 "+Keys[0]+" 停止接管";
         if(Solo && InCombat && Paused.Length==0 && !AwaitingScreen)Paused=RetryCaption(now);
         var text=scene.Text;
@@ -447,6 +450,7 @@ internal sealed partial class Bridge
         Context=family>0?text[..family].Trim():text;
         if(AdvisorCompat.IsBoss && (Context.Contains("宝箱") || Context.Contains("Treasure"))) Context="Boss 遗物宝箱";
         if(ShowEventRule()){scoresSeen=null;previous=previousOthers=null;return;}
+        if(ShowCandleReview())return;
         if(ShowPulse())return;
         if(PilotGuard.KeepingPotions && (Thinking || AwaitingScreen ||
            Value(Value(controller,"visuals"),"previous") is Sts2Headless.Choice {
