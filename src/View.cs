@@ -14,7 +14,7 @@ internal sealed partial class View
     // A temporary shop rail must never overwrite the user's resized panel.
     float preferredWidth=368,railWidth;
     bool rail=>railWidth>0 && b.Shop!=null && !settingsOpen && !strip;
-    float W { get=>nativeSettings?(page==Page.Study?612:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
+    float W { get=>nativeSettings?(page==Page.Study?612:page==Page.Suite?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
     bool nativeLayout=true;
     bool nativeSettings=>b.FusionActive&&settingsOpen&&page!=Page.Hub;
     static readonly Color White=new("F1FBFF"), Muted=new("A5C0CF"), Edge=new("315361");
@@ -51,6 +51,7 @@ internal sealed partial class View
         heavy=FontAt(700);
         numbers=Face(600,"Bahnschrift","Arial");
         meters=new(b,sans,heavy,numbers);
+        counter=new(b,sans,heavy,numbers);
         string asset=Path.Combine(Path.GetDirectoryName(typeof(View).Assembly.Location),"prism.png");
         using var png=Image.LoadFromFile(asset);
         if(png==null||png.IsEmpty())throw new InvalidDataException("Missing prism.png");
@@ -99,10 +100,12 @@ internal sealed partial class View
         meters.Sync(b.MeterStyle&&native&&(b.Manual.Length==0||b.Guide!=null),true);
         b.Windows.Clear();
         foreach(var panel in meters.Panels){
-            if(!GodotObject.IsInstanceValid(panel)||!panel.IsVisibleInTree())continue;
+            if(!GodotObject.IsInstanceValid(panel)||panel.IsQueuedForDeletion()||!panel.IsVisibleInTree()||panel.Modulate.A<=.05f)continue;
             var r=panel.GetGlobalTransformWithCanvas()*new Rect2(Vector2.Zero,panel.Size);
-            if(r.HasArea())b.Windows.Add(r.Grow(8));
+            if(DamageCounter.Readable(r,Surface.GetViewportRect()))b.Windows.Add(r.Grow(8));
         }
+        RefreshCounter(now);
+        if(page==Page.Suite)RefreshSuite(now);
         b.UpdateField(now,page==Page.Study);
         b.ReadBuild(now,page==Page.Deck,!settingsOpen&&buildHints);
         if(TryPresentFusion(now))return;
@@ -159,7 +162,7 @@ internal sealed partial class View
                 {
                     if(k.Pressed)
                     {
-                        down=hit;
+                        down=k.DoubleClick && page==Page.Suite?-1:hit;
                         if(edge!=Vector2.Zero) BeginResize(edge,m.GlobalPosition);
                         else if(hit==5){sliding=true;SetSpeed(mouse.X);}
                         else if(hit==6)pressedAction=k.DoubleClick?null:shownAction;

@@ -6,7 +6,7 @@ namespace PrismHUD;
 
 internal sealed partial class View
 {
-    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study }
+    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite }
     Page page;
     readonly Dictionary<int,Rect2> areas=new();
     readonly Dictionary<int,string> hints=new();
@@ -40,7 +40,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Appearance=>770,Page.Deck or Page.Study=>750,Page.Suite=>718,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -83,6 +83,8 @@ internal sealed partial class View
         glowLevel=Math.Clamp(Int("display","glow_level",1),0,2);
         glowSpeed=Math.Clamp(Int("display","glow_speed",2),0,3);
         b.MeterStyle=Flag("meter_style",true);
+        counterMode=(CounterMode)Math.Clamp(Int("display","counter_mode",0),0,2);
+        counterRight=Flag("counter_right",false);
         b.TopWin=Flag("top_win",true);
         snap=Flag("snap",true);
         autoStrip=Flag("auto_strip",false);
@@ -115,6 +117,8 @@ internal sealed partial class View
         prefs.SetValue("display","glow_level",glowLevel);
         prefs.SetValue("display","glow_speed",glowSpeed);
         prefs.SetValue("display","meter_style",b.MeterStyle);
+        prefs.SetValue("display","counter_mode",(int)counterMode);
+        prefs.SetValue("display","counter_right",counterRight);
         prefs.SetValue("display","top_win",b.TopWin);
         prefs.SetValue("display","snap",snap);
         prefs.SetValue("display","auto_strip",autoStrip);
@@ -125,6 +129,10 @@ internal sealed partial class View
 
     internal void Suspend()
     {
+        counter.Hide();
+        totals.Reset();
+        cachedDamage=default;
+        restart.Cancel();
         SuspendFusion();
         meters.Dispose();
         relicAura.Dispose();
@@ -140,6 +148,9 @@ internal sealed partial class View
 
     void ShowPage(Page target)
     {
+        if(page==Page.Suite || target==Page.Suite){
+            restart.Cancel();suiteAt=0;
+        }
         if(page==Page.Home && target!=Page.Home)
         {
             PilotGuard.InSettings=true;
@@ -154,6 +165,7 @@ internal sealed partial class View
         areas.Clear();hints.Clear();
         nextScan=0;
         Layout();
+        if(target==Page.Suite)RefreshSuite(Time.GetTicksMsec());
     }
 
     int PageHit(Vector2 point)
@@ -164,6 +176,8 @@ internal sealed partial class View
 
     void Activate(int id)
     {
+        if(id==148){ShowPage(Page.Suite);return;}
+        if(page==Page.Suite && id is >=149 and <=158){SuitePress(id);return;}
         if(id==118){EnterField();return;}
         if(page==Page.Study && id is >=120 and <=139){FieldPress(id);return;}
         if(page==Page.Deck && id is >=110 and <=115){
@@ -252,7 +266,9 @@ internal sealed partial class View
     void DrawCenter()
     {
         areas.Clear();hints.Clear();
-        Chip(118,new Rect2(151,11,Math.Min(W-268,116),31),"推演复盘",page==Page.Study,"回合推演、路线规划和对局复盘。");
+        float top=Math.Min(105,(W-272)/2);
+        Chip(118,new Rect2(151,11,top,31),top<67?"复盘":"推演复盘",page==Page.Study,"回合推演、路线规划和对局复盘。");
+        Chip(148,new Rect2(156+top,11,top,31),top<67?"联动":"模组联动",page==Page.Suite,"本场伤害、游戏加速和手动重启房间。");
         float tabWidth=(W-50)/4;
         for(int i=0;i<Pages.Length;i++)Chip(i==3?14:i+10,new Rect2(16+i*(tabWidth+6),61,tabWidth,35),Pages[i],(int)page==i+1||page==Page.Appearance&&i==1);
         if(page==Page.Drive)DrivePage();
@@ -261,6 +277,7 @@ internal sealed partial class View
         if(page==Page.Monitor)MonitorPage();
         if(page==Page.Deck)DeckPage();
         if(page==Page.Study)FieldPage();
+        if(page==Page.Suite)DrawSuite();
         Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":nativeSettings?"返回战术中枢":"返回分析   ·   接管需手动开启",true);
     }
 

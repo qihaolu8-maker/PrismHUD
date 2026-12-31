@@ -39,6 +39,8 @@ internal sealed partial class View
     {
         SuspendFusion();
         focusArt.Dispose();
+        counter.Dispose();
+        restart.Cancel();
         relicAura.Dispose();
         meters.Dispose();
         stage?.Dispose();stage=null;
@@ -125,6 +127,7 @@ internal sealed partial class View
         else if(id==2&&settingsOpen)ShowPage(InDesk?Page.Home:page==Page.Appearance?Page.Display:Page.Hub);
         else if(!InDesk)return;
         else if(id==9)EnterField();
+        else if(id==10)ShowPage(Page.Suite);
         else if(id is >=3 and <=6)ShowPage((Page)(id-2));
         else if(id is 7 or 8){
             b.Speed.Value=Math.Clamp(b.Speed.Value+(id==7?1:-1),0,29);

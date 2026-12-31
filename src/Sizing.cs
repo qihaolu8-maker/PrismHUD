@@ -20,6 +20,8 @@ internal sealed partial class View
 
     void CancelDrag()
     {
+        restart.Cancel();
+        suiteAt=0;
         CancelModalInput();
         moving=resizing=sliding=false;
         pressedAction=null;

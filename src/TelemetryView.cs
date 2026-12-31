@@ -14,7 +14,8 @@ internal sealed partial class View
     float AskY=>Head+Hero+StatOffset;
     string SupplyFooter=>PilotGuard.Confirmation.Pending?.Brief?.Why==b.SupplyNote?"":b.SupplyNote;
     string Banner=>PilotGuard.Notice.Length>0?PilotGuard.Notice:
-        b.Policy.Mode==Preset.Learn && b.Stats.LearnNote.Length>0?b.Stats.LearnNote:b.Paused;
+        b.Policy.Mode==Preset.Learn && b.Stats.LearnNote.Length>0?b.Stats.LearnNote:
+        b.Paused.Length==0 && Time.GetTicksMsec()<speedNoticeUntil?speedNotice:b.Paused;
     Rect2 Yes=>new(16,AskY+ConsentDetail+48,(W-42)/2,39);
     Rect2 No=>new(26+(W-42)/2,AskY+ConsentDetail+48,(W-42)/2,39);
     Color Tone(Danger level)=>level switch {

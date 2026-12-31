@@ -8,9 +8,9 @@ internal sealed partial class Skin
     internal static readonly R Center=new(326,166,948,568),Close=new(1204,182,50,48);
     internal static readonly R Full=new(840,650,186,54),Battle=new(1040,650,198,54);
     internal static readonly R LessDelay=new(716,571,36,32),MoreDelay=new(912,571,36,32);
-    internal static R Tab(int i)=>new(642+i*111,185,105,40);
-    static readonly string[] tabs={"接管策略","显示设置","运行监控","牌组雷达","推演复盘"};
-    static int TabId(int i)=>i==4?9:i+3;
+    internal static R Tab(int i)=>new(640+i*94,185,89,40);
+    static readonly string[] tabs={"接管策略","显示设置","运行监控","牌组雷达","推演复盘","模组联动"};
+    static int TabId(int i)=>i>=4?i+5:i+3;
     // Hit map shared by the real control and the offline test harness.
     internal static int Hit(V pos,Situation s)
     {
@@ -38,6 +38,9 @@ internal sealed partial class Skin
             case 2:
                 d.Path(ink,1.8f,At(-9,1),At(-5,1),At(-2,-6),At(1,6),At(4,-1),At(9,-1));break;
             case 4:Icon(Glyph.Branch,p,ink,.78f);break;
+            case 5:
+                d.Path(ink,1.4f,At(-6,-5),At(6,0),At(-6,5));
+                d.Circle(At(-6,-5),2.8f,ink);d.Circle(At(-6,5),2.8f,ink);d.Circle(At(6,0),3,ink);break;
             case 3:
                 d.Box(new R(At(-5,-8),new V(12,14)),"102A38",ink,2,1.5f);
                 d.Path(ink,1.4f,At(-8,-5),At(-8,9),At(4,9));
@@ -189,9 +192,10 @@ internal sealed partial class Skin
             for(int i=0;i<tabs.Length;i++){
                 bool over=hover==TabId(i);
                 var tab=Tab(i);
-                d.Box(tab,over?Key+"24":"122738",over?Key:"2B4C60",6);
-                TabGlyph(i,new V(tab.Position.X+22,205),over?Snow:Key);
-                d.T(tabs[i],tab.Position.X+31,205,tab.Size.X-39,16,over?Key:Snow);
+                bool suite=i==5;
+                d.Box(tab,over?Key+"24":suite?Key+"12":"122738",over?Key:suite?Key+"99":"2B4C60",6);
+                TabGlyph(i,new V(tab.Position.X+15,205),over?Snow:Key);
+                d.T(tabs[i],tab.Position.X+25,205,tab.Size.X-29,14,over||suite?Key:Snow);
             }
         }else d.T(s.Location,655,205,512,18,Silver,Typeface.UI,1);
         if(hover==2)d.Box(Close.Grow(-6),"233E54",null,5);
@@ -201,7 +205,7 @@ internal sealed partial class Skin
             d.Box(LessDelay,hover==7?Key+"30":"10273A",Edge,5);
             d.Box(MoreDelay,hover==8?Key+"30":"10273A",Edge,5);
             d.T("−",716,587,36,19,s.SpeedStep<29?Key:Edge);d.T("+",912,587,36,19,s.SpeedStep>0?Key:Edge);
-            d.T($"间隔  {(30-s.SpeedStep)/10f:0.0} 秒",752,587,160,16,Silver);
+            d.T($"AI 间隔  {(30-s.SpeedStep)/10f:0.0} 秒",752,587,160,16,Silver);
             d.T(s.Location,959,587,284,15,Faint,Typeface.UI,1);
         }
         d.L(348,620,1250,620,"294457");

@@ -16,20 +16,25 @@ internal sealed class MeterPort(Bridge bridge,Font regular,Font bold,Font digits
     static readonly Guid Supported=new("b99bb4d7-0da8-41bd-9423-8415bf115224");
     readonly Dictionary<Panel,MeterFace> faces=new();
     readonly HashSet<Panel> active=new();
-    FieldInfo windows,panel;
-    PropertyInfo compact;
+    FieldInfo windows,panel,toggle;
+    PropertyInfo compact,uiEnabled;
+    Key lastToggle;
     bool inspected,failed;
-    ulong next;
+    ulong next,retry;
+    internal string ToggleKey {get;private set;}="";
+    internal bool Available=>windows!=null && panel!=null && compact!=null && !failed;
 
     void Discover()
     {
-        inspected=true;
         var mod=AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a=>
             a.GetName().Name=="DamageMeter" && a.ManifestModule.ModuleVersionId==Supported);
         if(mod==null)return;
+        inspected=true;
         windows=mod.GetType("DamageMeter.Scripts.DamageMeterUI")?.GetField("treeProfilers",BindingFlags.NonPublic|BindingFlags.Static);
         panel=mod.GetType("DamageMeter.Networking.LogicalClient")?.GetField("joinedClient",BindingFlags.NonPublic|BindingFlags.Instance);
         compact=mod.GetType("DamageMeter.Scripts.DamageMeterSettings")?.GetProperty("CompactMode",BindingFlags.Public|BindingFlags.Static);
+        uiEnabled=mod.GetType("DamageMeter.Scripts.DamageMeterSettings")?.GetProperty("UiEnabled",BindingFlags.Public|BindingFlags.Static);
+        toggle=mod.GetType("DamageMeter.Scripts.InputHandler")?.GetField("ToggleKey",BindingFlags.NonPublic|BindingFlags.Static);
     }
 
     internal IEnumerable<Panel> Panels=>active;
@@ -42,8 +47,13 @@ internal sealed class MeterPort(Bridge bridge,Font regular,Font bold,Font digits
         next=now+90;
         try
         {
-            if(!inspected)Discover();
+            if(!inspected && now>=retry){retry=now+3000;Discover();}
             if(windows==null || panel==null || compact==null)return;
+            if(toggle?.GetValue(null) is Key binding && binding!=lastToggle){
+                lastToggle=binding;
+                ToggleKey=binding is Key.None or Key.Unknown?"":OS.GetKeycodeString(binding);
+            }
+            if(uiEnabled?.GetValue(null) is false){Dispose();return;}
             bool paint=enabled && compact.GetValue(null) is true;
             if((!paint && !reserve) || windows.GetValue(null) is not IList list){Dispose();return;}
             active.Clear();
@@ -59,7 +69,7 @@ internal sealed class MeterPort(Bridge bridge,Font regular,Font bold,Font digits
                 }
                 face.Update();
             }
-            if(!paint || faces.Count!=active.Count)
+            if(!paint || faces.Count!=active.Count || faces.Keys.Any(p=>!active.Contains(p)))
                 foreach(var key in faces.Keys.Where(p=>!paint || !active.Contains(p)).ToArray()){
                     faces[key].Dispose();faces.Remove(key);
                 }
