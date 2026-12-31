@@ -2,14 +2,14 @@
 
 《杀戮尖塔 2》的游戏内战术面板，为 **AlphaDefectAdvisor** 增加出牌与目标高亮、接管保护、构筑和路线比较、对局复盘。通过一个入口查看本场伤害、打开加速设置和手动请求重开。
 
-[下载 v3.9.0 安装包](https://github.com/qihaolu8-maker/PrismHUD/releases/download/v3.9.0/PrismHUD-v3.9.0.zip) · [发布记录及校验文件](https://github.com/qihaolu8-maker/PrismHUD/releases/tag/v3.9.0) · [源码构建](#从源码构建)
+[下载 v3.10.0 安装包](https://github.com/qihaolu8-maker/PrismHUD/releases/download/v3.10.0/PrismHUD-v3.10.0.zip) · [发布记录及校验文件](https://github.com/qihaolu8-maker/PrismHUD/releases/tag/v3.10.0) · [源码构建](#从源码构建)
 
 ## 安装
 
 适配 **Windows x64 · 游戏 v0.115.0 · AlphaDefectAdvisor 3.0.2**。这是扩展模组，不是独立 AI。请先自行安装匹配版本的游戏和 AlphaDefectAdvisor 及其依赖。仓库和发布包不含游戏本体、第三方模组或模型权重。
 
 1. 完全退出游戏。升级时，将旧的 `mods/PrismHUD` 文件夹备份到 `mods` 目录以外。
-2. 在 Releases 中下载 **PrismHUD-v3.9.0.zip**，不要下载自动生成的 Source code 压缩包。
+2. 在 Releases 中下载 **PrismHUD-v3.10.0.zip**，不要下载自动生成的 Source code 压缩包。
 3. 将压缩包里的 `PrismHUD` 文件夹解压到游戏的 `mods` 目录，确认目录结构如下，再启动游戏。
 
 ```text
@@ -30,13 +30,25 @@ mods/
 | F7 | 开关全程接管 |
 | F8 | 开关战斗接管，战斗外仍由玩家操作 |
 | 点击棱镜图标 | 打开战术中枢，查看接管策略、显示设置和运行监控 |
-| 模组联动 | 查看伤害、打开 SpeedX 菜单、确认重开 |
+| 模组联动 | 设置点按接管、查看伤害、打开 SpeedX 菜单、确认重开 |
 | 牌组雷达 | 对照牌组短板与候选卡的联动 |
 | 推演复盘 | 查看回合推演、路线规划、对局复盘和接管记录 |
 
 快捷键以实际配置为准。接管面向单人模式。**动作倾向不是胜率**，规则改荐不改写模型原始分数。商店组合只作比较，购买后重新核价。若需要确认，点击「仅同意本次」只授权当前动作。危险或意图不明时请按提示手动处理；同房换线需要玩家手动重启，不会自动读档。
 
-![组合购物与战术中枢离线示例](docs/market.png)
+## v3.10.0 · 点按接管
+
+在 **战术中枢 → 模组联动** 打开「点按接管」。默认关闭，适用于原生融合布局，需要显示战术条。点战术条底部有边框的 F7 或 F8 区域启动，再点同一处停止。要换模式，先停当前模式。鼠标移出、切换界面、失去窗口焦点或按下后状态变化会取消本次点击。
+
+只有可操作的两个小区域会接收点击，建议文字、伤害统计和其余区域仍然穿透。鼠标启动只调用 AI 模组自己的输入入口，不会在系统里发送 F7。若实体键与 Skada 冲突，可直接用鼠标。
+
+![战术条接管开关，离线示例](docs/rail-click.png)
+
+## 上场战斗
+
+打开 **推演复盘 → 对局复盘 → 上场战斗**。这里保留本局最近一次确认获胜的单人战斗，包括最后一击、本人和宠物输出、受伤、格挡吸收及过量伤害。失败、放弃和重开不会生成胜场。只在内存中保留一场，不写入存档，不从旧存档补算。
+
+![上场战斗复盘，离线示例](docs/victory.png)
 
 ## v3.9.0 · 本回合留药
 
@@ -98,13 +110,13 @@ mods/
 ./test.ps1
 ```
 
-仓库提供 13 组独立测试，覆盖药水、战斗意图、单次确认、留药、同房换线、战术选择、商店、地图、复盘、伤害统计与避让、SpeedX 和 QuickRestart 接口。测试使用内存中的模拟对象，不启动游戏，不加载实际存档，也不能替代客户端实测。
+仓库提供 15 组独立测试，覆盖点按接管、胜场结算、药水、战斗意图、单次确认、留药、同房换线、战术选择、商店、地图、复盘、伤害统计与避让、SpeedX 和 QuickRestart 接口。测试使用内存中的模拟对象，不启动游戏，不加载实际存档，也不能替代客户端实测。
 
 ### 版本和打包
 
 建议在干净检出上构建并跑完测试后执行 `./package.ps1`。脚本核对清单和 DLL 版本、逐项检查 ZIP 内容，并输出 `artifacts/v版本号/` 下的安装包和 `SHA256SUMS.txt`，不会覆盖已有发布目录。脚本不推送 Git，也不上传文件。
 
-历史版本：[更新记录](CHANGELOG.md) · [v3.8.0 源码与安装包](https://github.com/qihaolu8-maker/PrismHUD/releases/tag/v3.8.0) · [v3.7.1](https://github.com/qihaolu8-maker/PrismHUD/releases/tag/v3.7.1)。
+历史版本：[更新记录](CHANGELOG.md) · [v3.9.0 源码与安装包](https://github.com/qihaolu8-maker/PrismHUD/releases/tag/v3.9.0) · [v3.8.0](https://github.com/qihaolu8-maker/PrismHUD/releases/tag/v3.8.0)。
 
 ### 源码目录
 
