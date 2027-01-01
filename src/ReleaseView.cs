@@ -46,7 +46,7 @@ internal sealed partial class View
         Text("仅点击时联网 · 不自动安装，不改动游戏文件",18,327,W-36,14,Muted);
         Box(new R(16,356,W-32,208),new("101E2D"),Edge,6);
         Text("离线回退",31,384,W-62,18,White,heavy);
-        Text(releaseFeed.Local+"    →    v5.2.0",31,418,W-62,20,Amber,heavy);
+        Text(releaseFeed.Local+"    →    v5.2.1",31,418,W-62,20,Amber,heavy);
         Text("在本版发布页下载独立回退工具，退出游戏后运行。",31,452,W-62,15,White);
         Text("确认游戏位置后，先备份当前模组，再恢复旧版。",31,480,W-62,15,Muted);
         Chip(253,new R(30,506,W-60,38),"查看本版回退工具  ·  GitHub",false,

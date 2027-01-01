@@ -82,6 +82,25 @@ public static class CompassReaderCases
             "verification regained requires a fresh search");
         unknown.reading.Choices.Add(new(ActionKind.PlayCard,new object()));unknown.ReadComparison(361);
         Check(unknown.Plans.Message.Contains("5/6"),"partial coverage remains visible");
+        Check(unknown.ReadHorizon(362).Project(0) is {Preferred:-1,Rows.Length:5},
+            "do not promote an unopposed idle line over omitted moves");
+        var window=Scene();
+        window.ReadComparison(1,2,true);
+        var initial=window.ReadHorizon(2);
+        Check(initial!=null && window.Plans is {Reserve:0,NoPotions:false,Options.Count:5} &&
+            initial.Project(0).Rows.Any(r=>r.Style=="先用药"),"independent full budget");
+        Check(ReferenceEquals(initial,window.ReadHorizon(3)) && ReferenceEquals(initial,window.ReadHorizon(352)) &&
+            window.Reads==3,"read-only horizon reuses unchanged search and does not run twice");
+        window.reading.Choices.RemoveAt(5);
+        var updated=window.ReadHorizon(353);
+        Check(updated!=null && !ReferenceEquals(initial,updated) && updated.Project(5).Rows.Length==4,
+            "removed bottle invalidates pressure rows before throttle");
+        PilotGuard.Moving=true;
+        Check(window.ReadHorizon(354)==null,"movement withdraws pressure preview");
+        PilotGuard.Moving=false;
+        Check(!ReferenceEquals(updated,window.ReadHorizon(355)),"resample after movement");
+        window.DropCompass();
+        Check(window.Plans==null && window.ReadHorizon(356)!=null,"fresh search after leaving tab");
         var ambiguous=Scene();ambiguous.reading.Choices.Add(ambiguous.Advice with{});ambiguous.ReadComparison(1);
         Check(ambiguous.Plans.Lead==null,"ambiguous duplicate physical binding");
         var altered=Scene();altered.Advice=altered.reading.Choices[5];altered.ReadComparison(1);

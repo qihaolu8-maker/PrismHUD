@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 5.2.1 · 恐惧爆炸复核",
+  "name": "棱镜 5.3.0 · 两回合推演",
   "author": "Prism HUD",
-  "description": "核对群攻和伤害药水触发的多次爆炸，合并格挡与自伤。致命或无法核实的高风险操作需要重新确认。",
-  "version": "5.2.1",
+  "description": "对比本轮打法与下轮假设压力，试算留药和先用药；基础攻击可收尾时提醒保留伤害药水。",
+  "version": "5.3.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

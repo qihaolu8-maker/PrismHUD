@@ -68,9 +68,14 @@ internal sealed partial class View
                 tip+"\n"+limit+"。"+note);
         }
         float x=left+3*cell+14;
-        string caption=W<398?"仅模拟":W<560?"仅本页模拟":
-            active?"仅影响模拟 · "+limit:"仅影响模拟 · 不改变 F7 / F8";
-        Text(caption,x,181,W-17-x,14,active?Amber:Muted,sans,HorizontalAlignment.Right);
+        float width=W<376?58:W<580?82:106;
+        float room=W-24-width-x;
+        if(room>=54){
+            string caption=room<147?"仅模拟":active?limit:"仅模拟 · 不改变接管";
+            Text(caption,x,181,room,14,active?Amber:Muted,sans,HorizontalAlignment.Right);
+        }
+        Chip(451,new R(W-16-width,165,width,33),width<64?"两回合":"两回合 ›",false,
+            "比较本轮收尾和下轮假设来袭，独立试算留药与先用药。不沿用本页预算，不改变接管。");
     }
 
     void DrawCompassPlans(){

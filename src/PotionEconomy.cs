@@ -1,22 +1,107 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using Godot;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Potions;
+using MegaCrit.Sts2.Core.Multiplayer.Game;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.ValueProps;
 using Sts2Headless;
 
 namespace PrismHUD;
 
-// Called for an already validated potion. This layer never invokes game hooks,
-// plans a kill, reads hidden rooms or converts a manual action into an auto one.
+// Called for an already validated potion. No plays, queries for future
+// cards, or conversions from a manual action into an automatic one.
 internal static class PotionEconomy
 {
+    // EnergyCost, BaseStarCost and DynamicVars can initialize mutable state.
+    // Inspect only an already populated, unmodified v0.115.0 cost and base.
+    const BindingFlags Field=BindingFlags.NonPublic|BindingFlags.Instance;
+    static readonly FieldInfo Energy=typeof(CardModel).GetField("_energyCost",Field);
+    static readonly FieldInfo BaseCost=typeof(CardEnergyCost).GetField("_base",Field);
+    static readonly FieldInfo StarsSet=typeof(CardModel).GetField("_starCostSet",Field);
+    static readonly FieldInfo Stars=typeof(CardModel).GetField("_baseStarCost",Field);
+    static readonly FieldInfo Vars=typeof(CardModel).GetField("_dynamicVars",Field);
+
+    static string Enough(CardModel card,int energy,long needed)
+    {
+        if(card is not (StrikeDefect or StrikeFool or StrikeIronclad or StrikeNecrobinder or
+            StrikeRegent or StrikeSilent or TwinStrike or Bludgeon) || card.HasBeenRemovedFromState ||
+           card.TargetType!=TargetType.AnyEnemy || card.Affliction!=null || card.Enchantment!=null ||
+           card.BaseReplayCount!=0 || card.ExtraReplayThisTurn!=0 || card.CurrentUpgradeLevel is <0 or >1 ||
+           card.TemporaryStarCost!=null || StarsSet?.GetValue(card) is not bool set ||
+           (set?Stars?.GetValue(card) as int?:card.CanonicalStarCost)!=-1 ||
+           Energy?.GetValue(card) is not CardEnergyCost {CostsX:false,HasLocalModifiers:false} cost ||
+           cost.Canonical!=(card is Bludgeon?3:1) || cost.Canonical>energy ||
+           BaseCost?.GetValue(cost) is not int price || price!=cost.Canonical ||
+           Vars?.GetValue(card) is not DynamicVarSet vars || !vars.TryGetValue("Damage",out var value) ||
+           value?.GetType()!=typeof(DamageVar) || vars.Damage.Props!=ValueProp.Move)return null;
+        bool plus=card.CurrentUpgradeLevel==1;
+        var (label,hit)=card switch{
+            TwinStrike=>("双重打击",plus?7:5),Bludgeon=>("重锤",plus?42:32),_=>("打击",plus?9:6)
+        };
+        bool multi=card is TwinStrike;
+        if(value.BaseValue!=hit || (multi?2:1)*hit<needed || vars.Count!=(multi?2:1) ||
+           vars.TryGetValue("HitCount",out var count)!=multi ||
+           multi && (count?.GetType()!=typeof(HitCountVar) || count.BaseValue!=2) ||
+           ModFacts.EnchantmentKey(card)!="")return null;
+        return $"{label} {hit}{(multi?"×2":"")} 已够收尾";
+    }
+
+    // Evidence for asking, not authority to switch actions. Both options
+    // must be on the same live ticket and independently finish the last foe.
+    static string Alternative(Player p,Choice action,Threat threat,Creature foe,decimal amount)
+    {
+        if(threat.EnemyCount!=1 || threat.Energy<1 || threat.InDread || threat.DreadLimit!=null ||
+           threat.PracticeTurns>0 || threat.RespawnFading || threat.HasEndCost || threat.Incoming>threat.Block ||
+           foe is not {IsEnemy:true,IsAlive:true,CurrentHp:>0,Block:>=0,Powers.Count:0} ||
+           foe.Monster?.GetType().Assembly!=typeof(CardModel).Assembly || foe.Monster.IsCanonical ||
+           !ReferenceEquals(foe.Monster.Creature,foe) || p.Creature.Powers.Count!=0 ||
+           amount<(long)foe.CurrentHp+foe.Block || amount!=(action.A is FirePotion?20:10) ||
+           RunManager.Instance is not {IsInProgress:true,IsChangingRooms:false,IsPotionUseLocked:false,
+               IsCleaningUp:false,HasRunEnded:false,
+               NetService:{Type:NetGameType.Singleplayer,IsGameLoading:false}} ||
+           RunSession.State is not {Players.Count:1,GameMode:GameMode.Standard,Modifiers.Count:0} run ||
+           !ReferenceEquals(run,p.RunState) || !ReferenceEquals(run.Players[0],p) ||
+           CombatManager.Instance is not {IsInProgress:true,IsStarting:false,IsAboutToLose:false,
+               IsEnemyTurnStarted:false,PlayerActionsDisabled:false} cm ||
+           !ReferenceEquals(foe.CombatState,p.Creature.CombatState) || !ReferenceEquals(cm.DebugOnlyGetState(),foe.CombatState) ||
+           foe.CombatState.Enemies.Count(e=>e.IsAlive)!=1 || !foe.CombatState.Enemies.Any(e=>ReferenceEquals(e,foe)) ||
+           PotionFocus.Slot(p,action.A as PotionModel)<0)return null;
+        var point=PilotGuard.Sample(p);
+        if(point.Screen is not NCombatRoom room || !ReferenceEquals(room,NCombatRoom.Instance) ||
+           !GodotObject.IsInstanceValid(room) || room.IsQueuedForDeletion() || !room.IsVisibleInTree() ||
+           room.Ui?.Hand is not {InCardPlay:false,IsInCardSelection:false} ui ||
+           PilotGuard.Watch.Peek(point) is not Decision {Kind:DecisionKind.Combat} menu ||
+           !menu.Choices.Any(c=>c.Kind==action.Kind && ReferenceEquals(c.A,action.A) && ReferenceEquals(c.B,action.B)))return null;
+        var node=room.GetCreatureNode(foe);
+        if(!GodotObject.IsInstanceValid(node) || !node.IsVisibleInTree() || node.IsQueuedForDeletion() ||
+           !ReferenceEquals(node.Entity,foe))return null;
+        var holders=ui.ActiveHolders;
+        foreach(var pick in menu.Choices){
+            if(pick is not {Kind:ActionKind.PlayCard,A:CardModel card} || !ReferenceEquals(pick.B,foe) ||
+               card.IsCanonical || !ReferenceEquals(card.Owner,p) ||
+               p.PlayerCombatState.Hand.Cards.Count(c=>ReferenceEquals(c,card))!=1)continue;
+            int index=ActionCue.FindSlot(holders,card,h=>GodotObject.IsInstanceValid(h) &&
+                !h.IsQueuedForDeletion() && h.IsVisibleInTree()?h.CardModel:null);
+            if(index<0 || ui.IsAwaitingPlay(holders[index]))continue;
+            if(Enough(card,threat.Energy,(long)foe.CurrentHp+foe.Block) is string why &&
+               ReferenceEquals(menu,PilotGuard.Watch.Peek(PilotGuard.Sample(p))))return why;
+        }
+        return null;
+    }
+
     internal static PotionOpinion? Evaluate(Player player,Choice action,Threat threat)
     {
         if(action is not {Kind:ActionKind.UsePotion,A:PotionModel potion} ||
@@ -73,13 +158,24 @@ internal static class PotionEconomy
         PotionOpinion Save(string why)=>CanAsk()?new($"{why} · {context}，建议留药",true):Hint(why);
 
         if(potion is FirePotion or ExplosiveAmpoule){
+            PotionOpinion? Finish(Creature foe){
+                if(!CanAsk() || facts.Has("VELVET_CHOKER"))return null;
+                try{
+                    if(Alternative(player,action,threat,foe,amount) is string why)
+                        return new($"{why} · {context}，建议留药",true);
+                }catch(Exception ex) when(ex is InvalidOperationException or ArgumentException or KeyNotFoundException
+                    or IndexOutOfRangeException or MemberAccessException){return null;} // fall back to the original hint
+                return null;
+            }
             if(potion is ExplosiveAmpoule){
-                int enemies=battle.HittableEnemies.Count;
-                return enemies>0 && action.B==null?Hint($"群伤基础 {amount:0.##} · {enemies} 敌"):null;
+                var enemies=battle.HittableEnemies;
+                if(enemies.Count==0 || action.B!=null)return null;
+                if(enemies.Count==1 && Finish(enemies[0]) is PotionOpinion offer)return offer;
+                return Hint($"群伤基础 {amount:0.##} · {enemies.Count} 敌");
             }
             if(action.B is not Creature {IsEnemy:true,IsAlive:true,IsHittable:true} target ||
                !ReferenceEquals(target.CombatState,battle))return null;
-            return Hint($"基础 {amount:0.##} · 目标血盾 {(long)target.CurrentHp+target.Block}");
+            return Finish(target)??Hint($"基础 {amount:0.##} · 目标血盾 {(long)target.CurrentHp+target.Block}");
         }
         if(action.B!=null && !ReferenceEquals(action.B,hero))return null;
         if(potion is EntropicBrew)

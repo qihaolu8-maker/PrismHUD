@@ -13,10 +13,19 @@ internal sealed partial class Bridge
     sealed record PlanSource(ReadPoint At,HandStep[] Steps,OfferedMove[] Menu,HandStep[] Openings,
         int Stars,int Limit,object Run,object Queue,uint Serial);
     PlanSource planSource;
+    Horizon horizonPreview;
     ulong pollPlan;
 
     internal void DropCompass(){
-        Plans=null;planSource=null;pollPlan=0;
+        Plans=null;planSource=null;horizonPreview=null;pollPlan=0;
+    }
+    internal Horizon ReadHorizon(ulong now){
+        // Reuse the same live identity checks and search. Single-turn
+        // preview budgets are local to that tab, not real restrictions.
+        ReadComparison(now);
+        if(Plans?.Options==null)return null;
+        return horizonPreview??=new Horizon(Plans.Hit,Plans.Options,
+            planSource.Menu.Count(c=>c.Kind is ActionKind.PlayCard or ActionKind.UsePotion));
     }
     static bool SameOffers(OfferedMove[] seen,Decision menu){
         if(seen.Length!=menu.Choices.Count)return false;
@@ -86,6 +95,7 @@ internal sealed partial class Bridge
             if(!same || Plans?.Hit!=hit || prev.Stars!=data.Stars || prev.Limit!=data.Limit ||
                !prev.Steps.SequenceEqual(data.Actions)){
                 var options=BranchSearch.Compare(hit,data.Stars,data.Actions,data.Limit,reserve:reserve,noPotions:noPotions);
+                horizonPreview=null;
                 planSource=new(at,data.Actions.ToArray(),moves,options.Openings,data.Stars,data.Limit,run,queue,serial);
                 Plans=new(hit,options,null,"",reserve,noPotions);
             }

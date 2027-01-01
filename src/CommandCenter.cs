@@ -191,7 +191,7 @@ internal sealed partial class View
     void Activate(int id)
     {
         if(id==310 && settingsOpen){OpenCompass();return;}
-        if(page==Page.Compass && id is >=311 and <=449){CompassPress(id);return;}
+        if(page==Page.Compass && id is >=311 and <=479){CompassPress(id);return;}
         if(id==280 && (page==Page.Monitor || page==Page.Study && fieldTab==4)){EnterMods();return;}
         if(page==Page.Mods && id is 2 or 13 or >=281 and <=308){ModPress(id);return;}
         if(id==250 && page==Page.Monitor){ShowPage(Page.Versions);return;}

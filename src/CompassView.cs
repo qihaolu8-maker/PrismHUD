@@ -20,11 +20,14 @@ internal sealed partial class View
     PilotDiagnosis diagnosis;
     bool planNoPotions;
     int planReserve;
+    bool horizonMode;
+    Horizon horizon;
     DreadFacts dread;
     static readonly string[] compassNames={"打法对比","换线对照","接管诊断","营火复盘","商店","恐惧模式"};
     static readonly string[] shortCompass={"打法","换线","诊断","营火","商店","恐惧"};
     static readonly int[] compassIds={311,312,313,315,372,420};
     void ClearCompass(){
+        ResetHorizon();horizon=null;horizonMode=false;
         ResetPlans();ResetDiff();
         ResetTrade();ResetDread();dread=null;
         ResetCamps();planReserve=0;planNoPotions=false;
@@ -36,7 +39,11 @@ internal sealed partial class View
     }
     void UpdateCompass(ulong now){
         if(page!=Page.Compass)return;
-        if(compassTab==0){b.ReadComparison(now,planReserve,planNoPotions);return;}
+        if(compassTab==0){
+            if(horizonMode)horizon=b.ReadHorizon(now);
+            else b.ReadComparison(now,planReserve,planNoPotions);
+            return;
+        }
         if(compassTab==3){UpdateCamps(now);return;}
         if(compassTab==4){UpdateTrade(now);return;}
         if(compassTab==5){
@@ -62,6 +69,12 @@ internal sealed partial class View
         }else if(compassTab==3)CampPress(id);
         else if(compassTab==4)TradePress(id);
         else if(compassTab==5)DreadPress(id);
+        else if(compassTab==0 && id is 450 or 451){
+            if(horizonMode!=(id==451)){
+                ResetHorizon();ResetPlans();horizon=null;
+                horizonMode=id==451;
+            }
+        }else if(compassTab==0 && horizonMode)HorizonPress(id);
         else if(compassTab==0 && id is 338 or 339 or 346 or 347){
             if(id==338)planNoPotions=!planNoPotions;
             else planReserve=id==339?0:id-345;
@@ -78,7 +91,11 @@ internal sealed partial class View
         for(int i=0;i<compassNames.Length;i++)
             Chip(compassIds[i],new R(16+i*(w+6),110,w,39),w<70?shortCompass[i]:compassNames[i],
                 i==compassTab,compassNames[i],i==5&&b.Forecast.InDread?Amber:null);
-        if(compassTab==0)DrawCompassPlans();
+        if(compassTab==0 && horizonMode){
+            Chip(450,new R(16,165,SlimPlan?98:120,33),"‹ 本回合",false,"返回单回合对比，保留本页预算。");
+            Text("两回合推演 · 独立试算",SlimPlan?124:150,181,W-(SlimPlan?140:166),16,Mint,heavy);
+            DrawHorizon();
+        }else if(compassTab==0)DrawCompassPlans();
         else if(compassTab==1)DrawCompassDiff();
         else if(compassTab==2)DrawDiagnosis();
         else if(compassTab==3)DrawCamps();
