@@ -20,8 +20,9 @@ internal sealed partial class Bridge
             Cards.AsSpan().SequenceEqual(fresh.Cards) && Frame.AsSpan().SequenceEqual(fresh.Frame);
     }
 
+    readonly TempoMemo memo=new();
     TacticalChoice RankOpening(Player player,Decision menu,TurnInput input,double[] scores,int model,
-        byte[] frame,TacticalChoice original,out PilotBasis basis)
+        byte[] frame,TacticalChoice original,out PilotBasis basis,bool submitting)
     {
         basis=null;
         var hit=input.Hit;
@@ -50,8 +51,9 @@ internal sealed partial class Bridge
                 default:return original;
             }
         }
-        var pick=RobustPilot.Choose(hit,input.Stars,input.Actions,input.Limit,scores,model,end,
-            original,potions?.ToArray());
+        var pick=memo.Choose(hit,input.Stars,input.Actions,input.Limit,scores,model,end,
+            original,potions?.ToArray(),submitting);
+        Audit.Sample(memo.Reused,submitting);
         if(pick==null || !Driving || full!=FullActive || !queue.IsEmpty || serial!=queue.NextActionId ||
            !ReferenceEquals(queue,RunManager.Instance.ActionQueueSet) ||
            !ReferenceEquals(PilotGuard.Watch.Peek(PilotGuard.Sample(player)),menu))return original;

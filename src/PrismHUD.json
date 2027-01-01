@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 6.1.0 · 稳健首步接管",
+  "name": "棱镜 6.1.1 · 接管复盘与推演提速",
   "author": "Prism HUD",
-  "description": "F7 与 F8 可在自动战斗中比较三档压力。仅对核实后的近分出牌择优，提交前复核，不接管模拟预算。",
-  "version": "6.1.0",
+  "description": "复用同一战况的推演，出牌前仍逐次复核。指挥台可查接管调整记录、预计余血收益和暂停后的处理方式。",
+  "version": "6.1.1",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

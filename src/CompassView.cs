@@ -18,6 +18,7 @@ internal sealed partial class View
     ulong compassNext;
     AttemptDiff attempt;
     PilotDiagnosis diagnosis;
+    bool auditOpen;
     bool planNoPotions;
     int planReserve;
     bool horizonMode;
@@ -34,7 +35,7 @@ internal sealed partial class View
         ResetPlans();ResetDiff();
         ResetTrade();ResetDread();dread=null;
         ResetCamps();planReserve=0;planNoPotions=false;
-        b.DropCompass();attempt=null;diagnosis=null;compassNext=0;
+        b.DropCompass();attempt=null;diagnosis=null;auditOpen=false;compassNext=0;
     }
     void OpenCompass(){
         compassTab=b.InCombat?0:CurrentScene is NMerchantInventory {IsOpen:true,Inventory.IsBlitzShop:false}?4:2;
@@ -91,6 +92,7 @@ internal sealed partial class View
         }else if(compassTab==0 && id is >=330 and <=359)PlanPress(id);
         else if(compassTab==1 && id is >=360 and <=371)DiffPress(id);
         else if(compassTab==2 && id==314)compassNext=0;
+        else if(compassTab==2 && id is 520 or 521)auditOpen=id==520;
         Surface.QueueRedraw();
     }
     void DrawCompass(){
@@ -115,6 +117,7 @@ internal sealed partial class View
     }
     void DrawDiagnosis(){
         var report=diagnosis??PilotDiagnosis.Unavailable();
+        if(auditOpen){DrawAudit(report);return;}
         var tone=report.Warning?Amber:Mint;
         Box(new R(16,165,W-32,79),new("0C2131"),Edge,7);
         Rect(16,175,4,59,tone);
@@ -146,6 +149,47 @@ internal sealed partial class View
         Text("上次暂停",19,677,76,15,Sky,heavy);
         Text(report.LastPause,98,677,W-116,14,White);
         areas[326]=new(16,660,W-32,32);hints[326]="历史提示，不代表当前故障。\n"+report.LastPause;
-        Text("中枢打开时暂停接管 · 关闭后按需手动开启",16,709,W-32,14,Muted,sans,HorizontalAlignment.Center);
+        Text(W<480?"关闭后手动恢复接管":"中枢打开时暂停接管 · 关闭后按需手动开启",17,710,W-162,14,Muted);
+        Chip(520,new R(W-136,694,120,32),"出牌复盘 ›",false,"只统计与游戏出牌记录匹配的调整，不是放行次数。",Mint);
+    }
+    void DrawAudit(PilotDiagnosis report){
+        var log=b.Audit;
+        bool slim=W<490;
+        Chip(521,new R(16,163,104,32),"‹ 接管诊断");
+        Text("出牌复盘",134,179,W-150,18,Mint,heavy);
+        float w=(W-44)/3;
+        void Stat(int col,string label,string value,Color tone){
+            float x=16+col*(w+6);
+            Box(new R(x,205,w,56),new("0C2230"),Edge,6);
+            Text(label,x+3,219,w-6,13,Muted,sans,HorizontalAlignment.Center);
+            Text(value,x+3,243,w-6,19,tone,heavy,HorizontalAlignment.Center);
+        }
+        Stat(0,"已匹配改牌",log.Changed+" 次",White);
+        Stat(1,"稳健首步",log.RobustCount+" 次",Sky);
+        Stat(2,slim?"预计增益":"预计最差余血增益","+"+log.Gain+" 血",Mint);
+        Text($"稳健推演 {log.Searches}   ·   复用 {log.Reused}   ·   提交复核 {log.Rechecks}",17,280,W-34,14,Sky);
+        if(log.Rows.Count==0){
+            Text("暂无匹配的改牌",16,409,W-32,19,White,heavy,HorizontalAlignment.Center);
+            Text("仅放行、取消或未出牌不计入",16,441,W-32,14,Muted,sans,HorizontalAlignment.Center);
+        }
+        for(int i=0;i<log.Rows.Count;i++){
+            var row=log.Rows[i];var d=row.Detail;
+            float y=300+76*i;
+            var box=new R(16,y,W-32,70);
+            Box(box,new("0B1F2E"),Edge,5);
+            Text($"第 {d.Floor} 层 · 回合 {d.Turn} · "+(row.Full?"全程":"战斗"),26,y+14,W-136,13,Muted);
+            Text(row.Robust?$"预计 +{row.Gain} 血":"已出牌",W-116,y+14,90,14,row.Robust?Mint:Sky,heavy,HorizontalAlignment.Right);
+            float col=(W-84)/2;
+            Text(d.Original,26,y+34,col,15,White);
+            Text("→",W/2-12,y+34,24,15,Muted,sans,HorizontalAlignment.Center);
+            Text(d.Action,W/2+16,y+34,col,15,Mint,heavy);
+            Text(d.Why,26,y+55,W-52,13,Sky);
+            areas[522+i]=box;hints[522+i]="模型 · "+d.Original+"\n实际 · "+d.Action+"\n"+d.Why;
+        }
+        Rect(16,606,W-32,1,Edge);
+        Text("上次暂停 · "+report.LastPause,18,627,W-36,14,Amber);
+        Text(TempoLog.Recovery(report.LastPause),18,652,W-36,15,White,heavy);
+        Text("本次会话 · 最近四次改牌 · 不会自动恢复",16,684,W-32,14,Muted,sans,HorizontalAlignment.Center);
+        Text("增益为各次稳健试算差值之和，不是实得生命",16,708,W-32,13,Muted,sans,HorizontalAlignment.Center);
     }
 }

@@ -83,7 +83,8 @@ internal sealed partial class Bridge
     bool ShowingPlan(double[] scores)=>selectedPlan is { } stored && ReferenceEquals(scores,stored.Scores) &&
         stored.Intact() && ReferenceEquals(CurrentAdvice(),stored.Actions[0]) && !Thinking && !AwaitingScreen;
 
-    internal TacticalChoice StudyDecision(Player p,Decision d,double[] scores,int model,byte[] frame,out PilotBasis basis)
+    internal TacticalChoice StudyDecision(Player p,Decision d,double[] scores,int model,byte[] frame,out PilotBasis basis,
+        bool submitting=false)
     {
         basis=null;
         if(!Policy.Guard || Policy.Mode==Preset.Learn || PilotGuard.Moving ||
@@ -108,7 +109,7 @@ internal sealed partial class Bridge
         // A retry has already filtered the real menu; don't reinterpret it
         // as a complete hand. Never inherit a display-only simulation budget.
         if(!ReferenceEquals(d,rerouted) && Driving)
-            return RankOpening(p,d,input,scores,model,frame,original,out basis);
+            return RankOpening(p,d,input,scores,model,frame,original,out basis,submitting);
         if(input.Limit<4 || input.Actions.Count<4 || !RetryEligible(p,d))return original;
         var near=input.Actions.Where(a=>scores[a.ChoiceIndex]>=.025 &&
             scores[model]-scores[a.ChoiceIndex]<=.10000001).Select(a=>a.ChoiceIndex).ToArray();
@@ -143,7 +144,7 @@ internal sealed partial class Bridge
            !ReferenceEquals(Value(key,"Run"),p.RunState) ||
            Value(controller,"lastBestIndex") is not int model || model!=chosen.Model ||
            !ReferenceEquals(PilotGuard.Watch.Peek(chosen.Origin),d)))return false;
-        var fresh=StudyDecision(p,d,chosen.Scores,chosen.Model,frame,out var basis);
+        var fresh=StudyDecision(p,d,chosen.Scores,chosen.Model,frame,out var basis,submitting:true);
         if(fresh==null || fresh.Rescue!=chosen.Rank.Rescue || fresh.Index!=chosen.Rank.Index ||
            !fresh.Line.Steps.SequenceEqual(chosen.Rank.Line.Steps) ||
            fresh.Robust!=chosen.Rank.Robust)return false;

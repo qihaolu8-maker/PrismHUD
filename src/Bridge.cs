@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("6.1.0.0")]
+[assembly: AssemblyVersion("6.1.1.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -205,7 +205,7 @@ internal sealed partial class Bridge
         dispatch = (Action<InputEvent>)Value(layer,"OnInput");
         controller = dispatch.Target;
         Stats=new Diagnostics(this,System.IO.Path.GetDirectoryName(controller.GetType().Assembly.Location));
-        Victories=new LastVictory(Stats.Issue);
+        Victories=new LastVictory(Stats.Issue,ObservePilotPlay);
         panel = Value(controller,"panel");
         pilot = Value(controller,"pilot");
         full = Value(controller,"full");

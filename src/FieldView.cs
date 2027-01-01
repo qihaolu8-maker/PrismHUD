@@ -24,6 +24,7 @@ internal sealed class ControlJournal
 internal sealed partial class Bridge
 {
     internal readonly ControlJournal Journal=new();
+    internal readonly TempoLog Audit=new();
     internal TurnStudy Turn;
     internal ThreatOrder Enemies;
     internal RouteCompare BattleOptions;

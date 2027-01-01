@@ -185,6 +185,10 @@ namespace PrismHUD {
         public Bridge Layer=>this;
         public Bridge Stats=>this;
         public Bridge Journal=>this;
+        public Bridge Audit=>this;
+        public void Cancel(){}
+        public void ResetAudit(){}
+        public void StagePilot(Player p,Decision menu,int chosen,DecisionBrief brief){}
         public List<string> Results=new();
         public void Note(string result,DecisionBrief brief,string why="")=>Results.Add(result);
         public void Clear()=>Results.Clear();

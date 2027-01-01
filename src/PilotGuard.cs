@@ -195,11 +195,13 @@ internal static class PilotGuard
         ui.ClearTactic();
         ui.ClearCampaign();
         ui.Journal.Clear();
+        ui.ResetAudit();
         ui.ResetField();
     }
 
     internal static void Halt(string text)
     {
+        ui.Audit.Cancel();
         ui.ResetPulse();
         reserve=null;
         var pending=Confirmation.Pending?.Brief;
@@ -462,8 +464,12 @@ internal static class PilotGuard
             {
                 if(!Confirmation.Waiting){
                     if(!ui.PulsePermit(__0,__1,action))return false;
-                    if(original!=__2 || end && live.PracticeTurns>0)
-                        ui.Journal.Note("自动放行",ui.DescribeGate(__0,__1,original,__2,kind,live));
+                    ui.Audit.Cancel();
+                    if(original!=__2 || end && live.PracticeTurns>0){
+                        var change=ui.DescribeGate(__0,__1,original,__2,kind,live);
+                        ui.Journal.Note("自动放行",change);
+                        if(original!=__2)ui.StagePilot(__0,__1,__2,change);
+                    }
                     if(holding && action.Kind==ActionKind.PlayCard)reserve.Admit(__0,action);
                     Watch.Issued(__1,frame);return true;
                 }
@@ -484,6 +490,8 @@ internal static class PilotGuard
             if(!Confirmation.Request(stamp,stamp.Prompt(kind,Bridge.Clean(action.Label)),Time.GetTicksMsec()))return false;
             ui.ResetPulse();
             ui.Journal.Note("确认放行",stamp.Brief);
+            ui.Audit.Cancel();
+            if(original!=__2)ui.StagePilot(__0,__1,__2,stamp.Brief);
             if(holding && action.Kind==ActionKind.PlayCard)reserve.Admit(__0,action);
             Watch.Issued(__1,frame);
             return true;

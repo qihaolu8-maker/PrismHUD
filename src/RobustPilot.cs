@@ -73,6 +73,7 @@ internal static class RobustPilot
         if(original!=null && (original.Index!=pick.ChoiceIndex || original.Line is not { } accepted ||
             !line.Steps.AsSpan().SequenceEqual(accepted.Steps) || (accepted with{Steps=line.Steps})!=line))return null;
         if(line.Remaining-baseline.Remaining<3 && line.Damage-baseline.Damage<5 && prior.Worst!=0)return null;
-        return new(pick.ChoiceIndex,false,line,$"稳健首步 · 三档均占优 · 最差 {prior.Worst} → {pick.Worst} 血");
+        return new(pick.ChoiceIndex,false,line,$"稳健首步 · 三档均占优 · 最差 {prior.Worst} → {pick.Worst} 血"){
+            WorstGain=pick.Worst-prior.Worst};
     }
 }

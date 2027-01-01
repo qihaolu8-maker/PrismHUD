@@ -148,6 +148,7 @@ namespace PrismHUD {
     internal sealed partial class Bridge {
         internal bool Driving,FullActive,PulseRefreshing,CanDeepen=true;
         internal Decision rerouted;
+        internal readonly TempoLog Audit=new();
         internal Bridge ReadAdaptive(Player p)=>this;
         Threat WithDread(Player p,Threat hit)=>hit;
         internal bool Solo=true,PlannerReady=true,UnsafeSave,SaveProblem,Thinking,AwaitingScreen;

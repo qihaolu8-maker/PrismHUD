@@ -12,7 +12,7 @@ namespace PrismHUD;
 
 // A win clears History before CombatWon. Reset (including room retries)
 // clears it too, but drops CurrentCombatId first and does not signal a win.
-internal sealed class LastVictory(Action<string,Exception> report):IDisposable
+internal sealed class LastVictory(Action<string,Exception> report,Action<CombatHistoryEntry> observed=null):IDisposable
 {
     readonly WeakReference<RunState> owner=new(null);
     readonly WeakReference<CombatState> battle=new(null);
@@ -101,8 +101,10 @@ internal sealed class LastVictory(Action<string,Exception> report):IDisposable
            (!tail.TryGetTarget(out var previous)||!ReferenceEquals(rows[count-1],previous))){
             ForgetBattle();return;
         }
-        for(;count<end;count++)
+        for(;count<end;count++){
+            if(notified)observed?.Invoke(rows[count]);
             if(rows[count] is DamageReceivedEntry hit)tally.Add(player,hit);
+        }
         if(end>0)tail.SetTarget(rows[end-1]);
     }
 
