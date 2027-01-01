@@ -181,21 +181,24 @@ internal sealed class BranchSearch
         internal StyleComparison Result(BranchSearch search)=>new(search,roots.ToArray(),winners);
     }
 
-    internal static StyleComparison Compare(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth=MaxDepth)
+    internal static StyleComparison Compare(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,
+        int depth=MaxDepth,int reserve=0,bool noPotions=false)
     {
         var styles=new Styles();
-        return styles.Result(Search(hit,stars,offers,cardLimit,depth,styles));
+        return styles.Result(Search(hit,stars,offers,cardLimit,depth,styles,reserve,noPotions));
     }
 
     internal static BranchSearch Build(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth=MaxDepth)=>
         Search(hit,stars,offers,cardLimit,depth,null);
 
-    static BranchSearch Search(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth,Styles styles)
+    static BranchSearch Search(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth,
+        Styles styles,int reserve=0,bool noPotions=false)
     {
         if(!hit.Complete || hit.UpdatingIntent || hit.RespawnFading || hit.PracticeTurns!=0 ||
            hit.HP>hit.MaxHP || hit.Energy<0 || stars<0 || hit.Block<0 || hit.Incoming<0 ||
            hit.Loss is not int forecast || forecast<0 || cardLimit<0 || depth<1 || offers==null)
             return new("战况未核实 · 不推演");
+        if(reserve is <0 or >2)return new("预留能量超出范围");
         if(offers.Count>MaxRows)return new("候选超限 · 未比较",true);
         depth=Math.Min(depth,MaxDepth);
         var hand=new HandStep[offers.Count];
@@ -229,6 +232,21 @@ internal sealed class BranchSearch
             additive&=!s.AppliesVulnerable && s.HpCost==0;
         }
         if(count==0)return new("没有可推演动作");
+        // Preview budgets never change the live threat, menu or automatic
+        // recommendation. Validate all rows before narrowing the local copy.
+        int spendable=Math.Max(0,hit.Energy-reserve);
+        if(reserve!=0 || noPotions){
+            int kept=0;
+            additive=true;
+            for(int i=0;i<count;i++){
+                var step=hand[i];
+                if(step.Cost>spendable || noPotions && step.Potion)continue;
+                hand[kept++]=step;
+                additive&=!step.AppliesVulnerable && step.HpCost==0;
+            }
+            if(kept==0)return new("当前预算下没有可推演的首步");
+            count=kept;
+        }
         Array.Sort(hand,0,count,Comparer<HandStep>.Create((a,b)=>a.ChoiceIndex.CompareTo(b.ChoiceIndex)));
         int direct=Math.Max(0,hit.Incoming-hit.Block);
         bool hiddenLethal=hit.Details?.Lethal==true && direct<hit.HP;
@@ -255,7 +273,7 @@ internal sealed class BranchSearch
                 ref readonly var s=ref hand[i];
                 ulong bit=1UL<<s.Slot;
                 if(s.Potion?(state.Bottles&bit)!=0:(state.Cards&bit)!=0 || n-score.Potions>=cardLimit)continue;
-                if(s.Cost>hit.Energy-score.Cost || s.Stars>stars-score.Stars || s.HpCost>=state.HP)continue;
+                if(s.Cost>spendable-score.Cost || s.Stars>stars-score.Stars || s.HpCost>=state.HP)continue;
                 int left=s.Endurance;
                 bool vulnerable=s.Vulnerable;
                 if(s.Target>=0){

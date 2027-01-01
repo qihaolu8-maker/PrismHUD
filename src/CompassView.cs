@@ -4,7 +4,7 @@ using R=Godot.Rect2;
 
 namespace PrismHUD;
 
-internal sealed record CompassTurn(Threat Hit,StyleComparison Options,int? Lead,string Message);
+internal sealed record CompassTurn(Threat Hit,StyleComparison Options,int? Lead,string Message,int Reserve=0,bool NoPotions=false);
 
 internal sealed partial class Bridge
 {
@@ -17,9 +17,12 @@ internal sealed partial class View
     ulong compassNext;
     AttemptDiff attempt;
     PilotDiagnosis diagnosis;
-    static readonly string[] compassNames={"打法对比","换线对照","接管诊断"};
+    bool planNoPotions;
+    int planReserve;
+    static readonly string[] compassNames={"打法对比","换线对照","接管诊断","营火复盘"};
     void ClearCompass(){
         ResetPlans();ResetDiff();
+        ResetCamps();planReserve=0;planNoPotions=false;
         b.DropCompass();attempt=null;diagnosis=null;compassNext=0;
     }
     void OpenCompass(){
@@ -28,7 +31,8 @@ internal sealed partial class View
     }
     void UpdateCompass(ulong now){
         if(page!=Page.Compass)return;
-        if(compassTab==0){b.ReadComparison(now);return;}
+        if(compassTab==0){b.ReadComparison(now,planReserve,planNoPotions);return;}
+        if(compassTab==3){UpdateCamps(now);return;}
         if(compassTab==1 && (!b.InCombat || !b.Solo || PilotGuard.Moving)){
             attempt=null;ResetDiff();return;
         }
@@ -38,20 +42,29 @@ internal sealed partial class View
         else diagnosis=b.ReadPilotDiagnosis();
     }
     void CompassPress(int id){
-        if(id is >=311 and <=313){
-            if(compassTab!=id-311){ClearCompass();compassTab=id-311;}
+        if(id is >=311 and <=313 or 315){
+            int tab=id==315?3:id-311;
+            if(compassTab!=tab){ClearCompass();compassTab=tab;}
+        }else if(compassTab==3)CampPress(id);
+        else if(compassTab==0 && id is 338 or 339 or 346 or 347){
+            if(id==338)planNoPotions=!planNoPotions;
+            else planReserve=id==339?0:id-345;
+            if(b.Plans?.Reserve!=planReserve || b.Plans.NoPotions!=planNoPotions){
+                ResetPlans();b.DropCompass();
+            }
         }else if(compassTab==0 && id is >=330 and <=359)PlanPress(id);
         else if(compassTab==1 && id is >=360 and <=371)DiffPress(id);
         else if(compassTab==2 && id==314)compassNext=0;
         Surface.QueueRedraw();
     }
     void DrawCompass(){
-        float w=(W-44)/3;
-        for(int i=0;i<3;i++)
-            Chip(311+i,new R(16+i*(w+6),110,w,39),compassNames[i],i==compassTab);
+        float w=(W-50)/4;
+        for(int i=0;i<compassNames.Length;i++)
+            Chip(i==3?315:311+i,new R(16+i*(w+6),110,w,39),compassNames[i],i==compassTab);
         if(compassTab==0)DrawCompassPlans();
         else if(compassTab==1)DrawCompassDiff();
-        else DrawDiagnosis();
+        else if(compassTab==2)DrawDiagnosis();
+        else DrawCamps();
     }
     void DrawDiagnosis(){
         var report=diagnosis??PilotDiagnosis.Unavailable();

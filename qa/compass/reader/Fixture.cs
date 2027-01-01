@@ -54,7 +54,7 @@ namespace PrismHUD
         internal static PilotWatch Watch=new();
         internal static ReadPoint Sample(Player p)=>new(Screen,RunSession.State?.CurrentRoom,p,p.TurnNumber,Moving);
     }
-    internal sealed record CompassTurn(Threat Hit,StyleComparison Options,int? Lead,string Message);
+    internal sealed record CompassTurn(Threat Hit,StyleComparison Options,int? Lead,string Message,int Reserve=0,bool NoPotions=false);
     internal sealed partial class Bridge
     {
         internal CompassTurn Plans;

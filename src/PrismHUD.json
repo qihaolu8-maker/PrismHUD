@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 5.0.0 · 战术指挥台",
+  "name": "棱镜 5.1.0 · 战术预算与营火复盘",
   "author": "Prism HUD",
-  "description": "比较稳血、抢攻与留药路线，查看实际换线与接管诊断；全程接管核对营火操作后再前进。",
-  "version": "5.0.0",
+  "description": "指挥台支持不用药、预留能量的打法对比，新增本局营火复盘，区分已记录、未结算与无记录。",
+  "version": "5.1.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

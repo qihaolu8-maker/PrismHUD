@@ -18,10 +18,6 @@ internal sealed partial class Bridge
     internal void DropCompass(){
         Plans=null;planSource=null;pollPlan=0;
     }
-    void EmptyComparison(string detail){
-        DropCompass();
-        Plans=new(Forecast,null,null,detail);
-    }
     static bool SameOffers(OfferedMove[] seen,Decision menu){
         if(seen.Length!=menu.Choices.Count)return false;
         for(int i=0;i<seen.Length;i++){
@@ -43,8 +39,12 @@ internal sealed partial class Bridge
         foreach(var opening in openings)if(opening.ChoiceIndex==lead)return lead;
         return null;
     }
-    internal void ReadComparison(ulong now)
+    internal void ReadComparison(ulong now,int reserve=0,bool noPotions=false)
     {
+        void EmptyComparison(string detail){
+            DropCompass();
+            Plans=new(Forecast,null,null,detail,reserve,noPotions);
+        }
         try{
             if(!Solo || !InCombat || PilotGuard.Moving || Thinking || AwaitingScreen || PulseRefreshing ||
                UnsafeSave || Stats.SaveProblem || RunSession.State is not { } run ||
@@ -60,7 +60,8 @@ internal sealed partial class Bridge
             var at=observed;
             var serial=queue.NextActionId;
             var prev=planSource;
-            bool same=prev!=null && ReferenceEquals(prev.Run,run) && ReferenceEquals(prev.Queue,queue) &&
+            bool same=prev!=null && Plans?.Reserve==reserve && Plans.NoPotions==noPotions &&
+                ReferenceEquals(prev.Run,run) && ReferenceEquals(prev.Queue,queue) &&
                 prev.At.Same(at) && prev.Serial==serial && SameOffers(prev.Menu,menu);
             var moves=same?prev.Menu:menu.Choices.Select(c=>new OfferedMove(c.Kind,c.A,c.B)).ToArray();
             bool Current()=>ReferenceEquals(run,RunSession.State) && ReferenceEquals(RunSession.TrySoloPlayer(run),p) &&
@@ -84,14 +85,16 @@ internal sealed partial class Bridge
                 data.Actions[i]=data.Actions[i] with{Verified=false};
             if(!same || Plans?.Hit!=hit || prev.Stars!=data.Stars || prev.Limit!=data.Limit ||
                !prev.Steps.SequenceEqual(data.Actions)){
-                var options=BranchSearch.Compare(hit,data.Stars,data.Actions,data.Limit);
+                var options=BranchSearch.Compare(hit,data.Stars,data.Actions,data.Limit,reserve:reserve,noPotions:noPotions);
                 planSource=new(at,data.Actions.ToArray(),moves,options.Openings,data.Stars,data.Limit,run,queue,serial);
-                Plans=new(hit,options,null,"");
+                Plans=new(hit,options,null,"",reserve,noPotions);
             }
             var lead=ComparisonLead(menu,planSource.Openings);
             if(!Current()){EmptyComparison("局面变化 · 正在重新读取");return;}
             int offered=menu.Choices.Count(c=>c.Kind is ActionKind.PlayCard or ActionKind.UsePotion);
             string scope=offered>data.Actions.Count?$"已纳入 {data.Actions.Count}/{offered} 项 · 其余效果未建模":"";
+            if(planSource.Openings.Length==0 && (noPotions || reserve!=0))
+                scope="调整预留能量或允许用药后再比较";
             Plans=Plans with{Lead=lead,Message=!facts.CanDeepen?"模组或效果未核实 · 仅按基础值估算":scope};
             pollPlan=now+350;
         }catch(Exception e){
