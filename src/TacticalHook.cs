@@ -31,9 +31,9 @@ internal static partial class AdvisorCompat
                ui.Value(key,"Frame") is not byte[] frame){
                 ui.ClearTactic();return;
             }
-            var pick=ui.StudyDecision(p,d,scores,model,frame);
+            var pick=ui.StudyDecision(p,d,scores,model,frame,out var basis);
             if(pick==null){ui.ClearTactic();return;}
-            ui.MarkTactic(pick,d,scores,model,p,frame);
+            ui.MarkTactic(pick,d,scores,model,p,frame,basis);
         }catch(Exception e){ui.ClearTactic();ui.Stats.Issue("战术比较不可用，保留模型结果",e);}
     }
 
@@ -44,17 +44,17 @@ internal static partial class AdvisorCompat
 
 internal sealed partial class Bridge
 {
-    // Only a longer retry line needs a receipt for all the competing roots.
-    // The adapter owns the original arrays and may reuse them on a later read.
-    sealed record RetryReceipt(byte[] Frame,double[] Weights,Choice[] Candidates);
+    // Both a retry and a robust opening depend on the competing roots.
+    // The adapter owns the arrays and may reuse them on a later read.
+    sealed record RankReceipt(byte[] Frame,double[] Weights,Choice[] Candidates,PilotBasis Basis);
     sealed record Selection(TacticalChoice Rank,Decision Menu,double[] Scores,int Model,ReadPoint Origin,
-        Choice Original,Choice[] Actions,RetryReceipt Retry)
+        Choice Original,Choice[] Actions,RankReceipt Receipt)
     {
         internal bool Intact(){
             if(Menu.Choices.Count!=Scores.Length || !ReferenceEquals(Menu.Choices[Model],Original))return false;
-            if(Retry!=null){
+            if(Receipt!=null){
                 for(int i=0;i<Scores.Length;i++)
-                    if(Scores[i]!=Retry.Weights[i] || !ReferenceEquals(Menu.Choices[i],Retry.Candidates[i]))return false;
+                    if(Scores[i]!=Receipt.Weights[i] || !ReferenceEquals(Menu.Choices[i],Receipt.Candidates[i]))return false;
             }
             for(int i=0;i<Actions.Length;i++)
                 if(!ReferenceEquals(Menu.Choices[Rank.Line.Steps[i].ChoiceIndex],Actions[i]))return false;
@@ -67,9 +67,10 @@ internal sealed partial class Bridge
         if(selectedPlan!=null)scoresSeen=null;
         selectedPlan=null;PlanHint="";
     }
-    internal void MarkTactic(TacticalChoice pick,Decision menu,double[] scores,int model,Player player,byte[] frame){
+    internal void MarkTactic(TacticalChoice pick,Decision menu,double[] scores,int model,Player player,byte[] frame,PilotBasis basis){
         if(selectedPlan?.Rank.Index!=pick.Index)scoresSeen=null;
-        var receipt=pick.Line.Steps.Length>3?new RetryReceipt(frame,scores.ToArray(),menu.Choices.ToArray()):null;
+        var receipt=pick.Line.Steps.Length>3 || basis!=null?
+            new RankReceipt(frame,scores.ToArray(),menu.Choices.ToArray(),basis):null;
         selectedPlan=new(pick,menu,scores,model,PilotGuard.Sample(player),menu.Choices[model],
             pick.Line.Steps.Select(step=>menu.Choices[step.ChoiceIndex]).ToArray(),receipt);
     }
@@ -82,8 +83,9 @@ internal sealed partial class Bridge
     bool ShowingPlan(double[] scores)=>selectedPlan is { } stored && ReferenceEquals(scores,stored.Scores) &&
         stored.Intact() && ReferenceEquals(CurrentAdvice(),stored.Actions[0]) && !Thinking && !AwaitingScreen;
 
-    internal TacticalChoice StudyDecision(Player p,Decision d,double[] scores,int model,byte[] frame)
+    internal TacticalChoice StudyDecision(Player p,Decision d,double[] scores,int model,byte[] frame,out PilotBasis basis)
     {
+        basis=null;
         if(!Policy.Guard || Policy.Mode==Preset.Learn || PilotGuard.Moving ||
            PilotGuard.Sample(p).Screen is not NCombatRoom room || p.PlayerCombatState==null ||
            d.Choices[model].Kind is not (ActionKind.EndTurn or ActionKind.PlayCard))return null;
@@ -98,15 +100,16 @@ internal sealed partial class Bridge
         var input=ReadTurn(p,room,d,hit,false);
         var plan=input?.Study();
         var original=TacticalChoice.Choose(Policy.Tactics,plan,scores,model,ending);
-        // Existing rescue and ordinary near-score paths keep their original
-        // authority. A matched retry is the only place to consider a longer
-        // line. Never make a missing/unsupported card a zero-score opponent.
         if(ending || hit.Level==Danger.Lethal || Policy.Tactics!=2 || Policy.NoDrive ||
-           Policy[Channel.Battle]!=Rule.Auto || input==null || input.Limit<4 || input.Actions.Count<4 ||
+           Policy[Channel.Battle]!=Rule.Auto || input==null ||
            plan.Truncated || plan.VerifiedFrontiers.Count!=input.Actions.Count ||
            input.Actions.Count!=d.Choices.Count(c=>c.Kind==ActionKind.PlayCard) ||
-           hit.Details?.KillCount>0 || scores.Any(v=>!double.IsFinite(v)||v<0||v>1||v>scores[model]) ||
-           !RetryEligible(p,d))return original;
+           hit.Details?.KillCount>0 || scores.Any(v=>!double.IsFinite(v)||v<0||v>1||v>scores[model]))return original;
+        // A retry has already filtered the real menu; don't reinterpret it
+        // as a complete hand. Never inherit a display-only simulation budget.
+        if(!ReferenceEquals(d,rerouted) && Driving)
+            return RankOpening(p,d,input,scores,model,frame,original,out basis);
+        if(input.Limit<4 || input.Actions.Count<4 || !RetryEligible(p,d))return original;
         var near=input.Actions.Where(a=>scores[a.ChoiceIndex]>=.025 &&
             scores[model]-scores[a.ChoiceIndex]<=.10000001).Select(a=>a.ChoiceIndex).ToArray();
         if(near.Length<2)return original;
@@ -131,21 +134,24 @@ internal sealed partial class Bridge
     {
         rescue=false;
         if(d.Kind!=DecisionKind.Combat || selectedPlan is not { } chosen)return true;
-        if(d.Choices.Count<=1)return chosen.Retry==null || !ReferenceEquals(chosen.Menu,d);
+        if(d.Choices.Count<=1)return chosen.Receipt==null || !ReferenceEquals(chosen.Menu,d);
         if(!chosen.Intact() || !ReferenceEquals(Value(controller,"lastScores"),chosen.Scores) ||
            !chosen.Origin.Same(PilotGuard.Sample(p)) || !ReferenceEquals(chosen.Menu,d) ||
            requested!=chosen.Model || d.Choices.Count!=chosen.Scores.Length ||
            Value(controller,"lastKey") is not object key || Value(key,"Frame") is not byte[] frame)return false;
-        if(chosen.Retry is { } retry && (!ReferenceEquals(retry.Frame,frame) ||
+        if(chosen.Receipt is { } receipt && (!ReferenceEquals(receipt.Frame,frame) ||
            !ReferenceEquals(Value(key,"Run"),p.RunState) ||
            Value(controller,"lastBestIndex") is not int model || model!=chosen.Model ||
            !ReferenceEquals(PilotGuard.Watch.Peek(chosen.Origin),d)))return false;
-        var fresh=StudyDecision(p,d,chosen.Scores,chosen.Model,frame);
+        var fresh=StudyDecision(p,d,chosen.Scores,chosen.Model,frame,out var basis);
         if(fresh==null || fresh.Rescue!=chosen.Rank.Rescue || fresh.Index!=chosen.Rank.Index ||
-           !fresh.Line.Steps.SequenceEqual(chosen.Rank.Line.Steps))return false;
+           !fresh.Line.Steps.SequenceEqual(chosen.Rank.Line.Steps) ||
+           fresh.Robust!=chosen.Rank.Robust)return false;
+        if(chosen.Rank.Robust && (chosen.Receipt?.Basis?.Matches(basis)!=true || !chosen.Intact() ||
+           !ReferenceEquals(PilotGuard.Watch.Peek(PilotGuard.Sample(p)),d)))return false;
         // Compare the numeric outcome as well as the step values, not a
         // localized explanation. Record equality alone compares array identity.
-        if(chosen.Retry!=null && (fresh.Line with{Steps=chosen.Rank.Line.Steps})!=chosen.Rank.Line)return false;
+        if(chosen.Receipt!=null && (fresh.Line with{Steps=chosen.Rank.Line.Steps})!=chosen.Rank.Line)return false;
         rescue=fresh.Rescue;
         requested=fresh.Index;
         return true;

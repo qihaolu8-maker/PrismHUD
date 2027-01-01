@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 6.0.0 · 稳健首步",
+  "name": "棱镜 6.1.0 · 稳健首步接管",
   "author": "Prism HUD",
-  "description": "从每个可见首步出发对照三档来袭，比较生存、留药和输出。可设置独立用药与留能预算，按目标核对模型建议。",
-  "version": "6.0.0",
+  "description": "F7 与 F8 可在自动战斗中比较三档压力。仅对核实后的近分出牌择优，提交前复核，不接管模拟预算。",
+  "version": "6.1.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

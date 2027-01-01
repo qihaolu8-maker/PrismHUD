@@ -71,7 +71,7 @@ namespace PrismRecovery
             string target = Path.Combine(game, "mods", "PrismHUD");
             string current = Read(target);
             if (current == previous) return null;
-            if (current != installed) throw new InvalidDataException("仅支持原版发布包 v6.0.0，未覆盖现有模组。");
+            if (current != installed) throw new InvalidDataException("仅支持原版发布包 v6.1.0，未覆盖现有模组。");
             string stash = Path.Combine(game, "PrismHUD-backups");
             Directory.CreateDirectory(stash);
             VerifyPath(stash);
@@ -80,7 +80,7 @@ namespace PrismRecovery
             Directory.CreateDirectory(root);
             VerifyPath(root);
             string stage = Path.Combine(root, "pending");
-            string backup = Path.Combine(root, "previous-6.0.0");
+            string backup = Path.Combine(root, "previous-6.1.0");
             Directory.CreateDirectory(stage);
             VerifyPath(stage);
             for (int i=0; i<Names.Length; ++i)

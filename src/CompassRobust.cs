@@ -59,7 +59,7 @@ internal sealed partial class View
         bool slim=SlimRobust;
         Chip(481,new R(16,165,slim?91:110,33),"‹ 两回合",false,"返回原压力档，不改变另外两页的预算。");
         Text("稳健首步",slim?118:141,181,99,20,Mint,heavy);
-        Text(slim?"独立试算":"三档压力对照  /  独立试算",slim?214:248,181,W-(slim?232:266),15,Sky,sans,HorizontalAlignment.Right);
+        Text(slim?"只读试算":"三档压力假设  /  只读试算",slim?214:248,181,W-(slim?232:266),15,Sky,sans,HorizontalAlignment.Right);
         var data=b.Solo && robust!=null && robust.Reserve==robustReserve && robust.NoPotions==robustNoPotions?
             robust:null;
         if(!ReferenceEquals(robustSource,data)){
@@ -75,18 +75,22 @@ internal sealed partial class View
                 Text("可重新允许用药或将留能调回 0",16,469,W-32,15,Amber,sans,HorizontalAlignment.Center);
         }else if(robustDetail<0)DrawRobustList(data);
         else DrawRobustDetail(data,data.Rows[robustDetail]);
-        Rect(16,665,W-32,1,Edge);
-        Text(slim?"仅试算 · 不改变 AI 建议或接管":"下轮来袭是假设，不是预测  ·  仅试算，不改变 AI 建议或接管",
-            16,685,W-32,14,Sky,sans,HorizontalAlignment.Center);
+        Rect(16,663,W-32,1,Edge);
+        Text(slim?"不改变 AI 建议 · 接管不继承预算":"本页不改变 AI 建议 · 接管不继承试算预算，用药另按设置",
+            16,676,W-32,14,Sky,sans,HorizontalAlignment.Center);
+        string keys=b.Keys[0]+"/"+b.Keys[1];
+        Text(slim?$"{keys} 稳健：多步择优＋危险暂停＋自动出牌":
+            $"稳健择优仅比较出牌 · 需多步择优、危险暂停、战斗自动和 {keys} 接管",
+            16,696,W-32,14,White,sans,HorizontalAlignment.Center);
         string limit=data?.Hit.InDread==true?"不外推恐惧效果":"不预测抽牌";
-        Text(limit+" · 不继承格挡 · 下轮最多一瓶",16,708,W-32,14,Muted,sans,HorizontalAlignment.Center);
+        Text(limit+" · 不继承格挡 · 下轮最多一瓶",16,716,W-32,14,Muted,sans,HorizontalAlignment.Center);
     }
 
     void DrawRobustBudget(Threat? hit){
         bool slim=SlimRobust;
         float w=slim?91:118,cell=slim?35:58,x=16+w+(slim?45:62);
         Chip(482,new R(16,207,w,32),robustNoPotions?"不用药 · 开":"不用药 · 关",robustNoPotions,
-            "本页两回合都不使用药水。不会禁用游戏里的药水，也不改变接管策略。");
+            "仅在本页的两回合试算中排除药水。稳健首步接管只比较出牌；如需禁用自动喝药，请把接管策略中的「使用药水」设为手动。");
         Text("留能",17+w,223,x-18-w,15,White,heavy,HorizontalAlignment.Center);
         for(int i=0;i<3;i++)
             Chip(483+i,new R(x+i*(cell+4),207,cell,32),slim?i.ToString():i+" 费",i==robustReserve,

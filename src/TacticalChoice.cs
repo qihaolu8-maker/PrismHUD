@@ -7,6 +7,8 @@ namespace PrismHUD;
 // separate decision with its own rationale, not a new probability.
 internal sealed record TacticalChoice(int Index,bool Rescue,TurnLine Line,string Reason)
 {
+    internal bool Robust {get;init;}
+
     internal static TacticalChoice Choose(int mode,TurnStudy plan,double[] scores,int model,bool ending)
     {
         if(mode is <1 or >2 || plan==null || !plan.Hit.Complete || plan.Truncated ||

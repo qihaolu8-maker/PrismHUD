@@ -27,8 +27,10 @@ namespace MegaCrit.Sts2.Core.Combat {
 }
 namespace MegaCrit.Sts2.Core.Rooms {internal class CombatRoom{}}
 namespace MegaCrit.Sts2.Core.Runs {
+    internal class TestQueue{internal bool IsEmpty=true;internal uint NextActionId;}
     internal class RunManager{
         internal static RunManager Instance=new();
+        internal TestQueue ActionQueueSet=new();
         internal bool IsSingleplayerOrFakeMultiplayer=true;
     }
 }
@@ -107,7 +109,7 @@ namespace MegaCrit.Sts2.Core.Nodes.Rooms {
     internal record Holder(CardModel CardModel);
 }
 namespace Sts2Headless{
-    internal enum ActionKind{PlayCard,EndTurn,UsePotion}
+    internal enum ActionKind{PlayCard,EndTurn,UsePotion,DiscardPotion,Unknown}
     internal enum DecisionKind{Combat}
     internal record Choice(ActionKind Kind,object A=null,object B=null);
     internal class Decision{internal DecisionKind Kind;internal List<Choice> Choices=new();}
@@ -132,15 +134,21 @@ namespace PrismHUD {
         public static Threat Read(Player p)=>Hit;
     }
     internal static class PotionFocus{
+        public static bool Valid(Player p,Choice a,out int slot)=>CanAct(p,a,out slot);
         public static bool CanAct(Player p,Choice a,out int slot){slot=0;return a.A is PotionModel {Valid:true};}
     }
     internal static class PilotGuard{
+        public static bool Locked,KeepingPotions;
+        public static readonly Consent Confirmation=new();
         public static bool Moving,InSettings,Failed;
         public static PilotWatch Watch=new();
         public static NCombatRoom Scene=new();
         public static ReadPoint Sample(Player p)=>new(Scene,p.CurrentRoom,p,p.TurnNumber,Moving);
     }
     internal sealed partial class Bridge {
+        internal bool Driving,FullActive,PulseRefreshing,CanDeepen=true;
+        internal Decision rerouted;
+        internal Bridge ReadAdaptive(Player p)=>this;
         Threat WithDread(Player p,Threat hit)=>hit;
         internal bool Solo=true,PlannerReady=true,UnsafeSave,SaveProblem,Thinking,AwaitingScreen;
         internal object Controller=>this;
@@ -304,6 +312,56 @@ namespace PrismHUD {
             p.Cards.AddRange([Guard(0,1),Guard(0,1),Guard(0,1)]);
             d=Options();ui.Scores=[.48,.43,.01,.01,.01,.01,.01,.01,.03];
             Check(ui.ExploreTurn(p,PilotGuard.Scene,d,hit).Truncated && Picks(d.Choices[0]),"truncation is preview-only");
+            // The old 3-HP rule abstains. At 17 HP against 6, however,
+            // the final band moves from zero to one under the same budget.
+            p.Cards.Clear();p.Allowed=6;ui.Retry=false;
+            var weak=Guard(1,5);var strong=Guard(1,8);
+            p.Cards.AddRange([weak,strong,attack]);d=Options();
+            var danger=hit with{HP=17,Incoming=6};p.Creature.CurrentHp=17;
+            Prepare(danger);ui.Scores=[.48,.45,.04,.03];
+            var saved=d.Choices.ToArray();var weights=ui.Scores.ToArray();
+            Check(Picks(saved[0]) && ui.Selected==null,"read-only advice does not invoke pilot");
+            foreach(bool full in new[]{true,false}){
+                ui.FullActive=full;ui.Driving=true;
+                Check(Picks(saved[1]) && ui.Selected is {Robust:true,Rescue:false,Index:1} &&
+                    ui.Selected.Reason.Contains("稳健首步"),full?"F7 robust":"F8 robust");
+                index=0;
+                Check(ui.ValidateTactic(p,d,ref index,out rescue)&&index==1&&!rescue,"one rechecked card");
+                Check(weights.SequenceEqual(ui.Scores) && saved.Zip(d.Choices).All(x=>ReferenceEquals(x.First,x.Second)),
+                    "input menu and model weights are not rewritten");
+                Revoke(()=>ui.FullActive=!full,"switched control mode");ui.FullActive=full;
+                Revoke(()=>ui.Driving=false,"pilot stopped");ui.Driving=true;
+                Revoke(()=>RunManager.Instance.ActionQueueSet.NextActionId++,"action serial");
+                Revoke(()=>RunManager.Instance.ActionQueueSet=new(),"different action queue");
+                Revoke(()=>RunManager.Instance.ActionQueueSet.IsEmpty=false,"busy queue");
+                RunManager.Instance.ActionQueueSet.IsEmpty=true;
+                Revoke(()=>ui.Frame[40]^=1,"mutated same frame outside parsed fields");Prepare(danger);
+                Revoke(()=>ui.Scores[3]=.02,"other score changed");ui.Scores=weights.ToArray();
+                Revoke(()=>d.Choices[2]=saved[2] with{},"unselected attack replaced");d.Choices[2]=saved[2];
+                Revoke(()=>foe.CurrentHp--,"unselected target changed");foe.CurrentHp++;
+                Revoke(()=>p.Allowed--,"card limit changed");p.Allowed++;
+                Revoke(()=>ui.CanDeepen=false,"adaptive veto");ui.CanDeepen=true;
+                Revoke(()=>PilotGuard.Watch.Invalidate(),"ticket expired");
+                Revoke(()=>ui.Policy.Guard=false,"guard disabled");ui.Policy.Guard=true;
+                Revoke(()=>ui.Policy.Change(Channel.Battle,Rule.Ask),"user changed permission");ui.Policy.Set(Preset.Auto);
+                Revoke(()=>ui.Policy.Tactics=1,"only rescue");ui.Policy.Tactics=2;
+                Revoke(()=>PilotGuard.KeepingPotions=true,"reservation");PilotGuard.KeepingPotions=false;
+                Revoke(()=>ui.PulseRefreshing=true,"watchdog");ui.PulseRefreshing=false;
+                Revoke(()=>ui.rerouted=d,"rematch owns branch");ui.rerouted=null;
+            }
+            ui.Policy.Tactics=0;Check(Picks(saved[0]),"model only");ui.Policy.Tactics=2;
+            ui.Policy.Change(Channel.Battle,Rule.Manual);Check(Picks(saved[0]),"not automatic");ui.Policy.Set(Preset.Auto);
+            ui.Scores=[.6,.33,.04,.03];Check(Picks(saved[0]),"not near");ui.Scores=weights;
+            Prepare(danger with{InDread=true});Check(Picks(saved[0]),"Dread preview only");Prepare(danger);
+            d.Choices.Add(drink);ui.Scores=[.48,.45,.03,.02,.02];
+            Check(Picks(saved[1]) && ui.Selected.Robust,"ignored bottle does not shift real indices");
+            Revoke(()=>potion.Valid=false,"unverified potion entry");potion.Valid=true;
+            d.Choices[^1]=new(ActionKind.Unknown);Check(Picks(saved[0]),"unknown menu entry");
+            d.Choices.RemoveAt(4);ui.Scores=weights;
+            Prepare(danger with{HP=20,Incoming=10});
+            Check(Picks(saved[1]) && ui.Selected is {Robust:false},"unchanged ordinary tactical choice when all bands fail");
+            Prepare(danger with{HP=5,Incoming=10});
+            Check(Picks(saved[1]) && ui.Selected is {Robust:false,Rescue:true},"lethal rescue retains consent");
             return passed;
         }
     }

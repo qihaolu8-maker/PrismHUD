@@ -348,7 +348,7 @@ internal sealed partial class View
             var r=new Rect2(16+i%2*(width+10),210+(i/2)*45,width,38);
             int id=guard?39:i==9?65:30+i;
             areas[id]=r;
-            hints[id]=guard?"可见攻击致命或意图不明时，不自动结束回合。不会阻止主动防御。":
+            hints[id]=guard?"可见攻击致命或意图不明时，不自动结束回合。不会阻止主动防御。\n关闭危险暂停也会停用稳健首步择优。":
                 i is (int)Channel.Potion or (int)Channel.Discard?"设为询问且开启危险暂停时，有其他出牌选择的普通战斗确认可选「本回合留药」。":
                 "自动：允许原接管流程；手动：交还控制；询问：复核本次决定后仅放行一次。";
             int v=guard?b.Policy.Guard?2:0:(int)b.Policy[(Channel)i];
@@ -373,14 +373,23 @@ internal sealed partial class View
         Line(16,544,W-16,544,Edge);
         Text("战术寻优",17,564,125,16,White,heavy);
         bool usable=b.PlannerReady && b.Policy.Guard && b.Policy.Mode!=Preset.Learn;
-        Text(!b.PlannerReady?"接口未就绪":!usable?"当前仅模型":b.Policy.Tactics==0?"已关闭":"单人 · 最多 3 步",
-            W-182,564,164,14,usable?Aqua:Amber,heavy,HorizontalAlignment.Right);
+        bool automatic=!b.Policy.NoDrive && b.Policy[Channel.Battle]==Rule.Auto;
+        string keys=b.Keys[0]+"/"+b.Keys[1];
+        Text(!b.PlannerReady?"接口未就绪":!usable?"当前仅模型":b.Policy.Tactics==0?"已关闭":
+            b.Policy.Tactics==1?"单人 · 自救需确认":automatic?"含稳健首步":"稳健首步未启用",
+            W-182,564,164,14,usable && (b.Policy.Tactics!=2 || automatic)?Aqua:Amber,heavy,HorizontalAlignment.Right);
         float third=(W-44)/3;
         Chip(141,new Rect2(16,581,third,35),"原模型",b.Policy.Tactics==0,"不做战斗二次排序。危险保护、模组限制和同房换线独立生效。");
         Chip(142,new Rect2(22+third,581,third,35),"自救复核",b.Policy.Tactics==1,"仅在可核验的致命局面寻找格挡或立即回复路线。首步必须确认。");
-        Chip(143,new Rect2(28+2*third,581,third,35),"多步择优",b.Policy.Tactics==2,"含自救复核。模型分接近时比较可核验动作序列，不改变模型原始概率。");
+        Chip(143,new Rect2(28+2*third,581,third,35),"多步择优",b.Policy.Tactics==2,
+            "含自救复核，致命自救的首步仍需确认。模型原始概率不变。\n"+
+            $"稳健首步：单人开启危险暂停、战斗出牌设为自动，且已用 {keys} 接管时，才对核实过的近分出牌比较三档压力。\n"+
+            "只在符合条件时调整首张牌，不代为用药，也不沿用指挥台的试算预算。用药仍按原策略处理。");
         Text(!b.Policy.Guard?"开启危险暂停后才会参与比较。":b.Policy.Mode==Preset.Learn?"学习模式保留模型原始选择。":
-            b.Policy.Tactics==0?"保留原模型顺序，不影响保护规则。":"自救需确认首步，不自动结束或强制用药。",17,636,W-34,14,Muted);
+            b.Policy.Tactics==0?"保留原模型顺序，不影响保护规则。":
+            b.Policy.Tactics==1?"自救需确认首步，不自动结束或强制用药。":
+            !b.PlannerReady?"等待战术接口，暂不择优。":!automatic?"稳健首步需将「战斗出牌」设为自动。":
+            $"仅 {keys} 接管时比较近分出牌，用药另按设置。",17,636,W-34,14,Muted);
         Line(16,653,W-16,653,Edge);
         Text("远征规划",17,677,116,16,White,heavy);
         Chip(147,new Rect2(W-158,661,142,30),$"商店预留  {b.Policy.Reserve} 金",b.Policy.Reserve>0,
