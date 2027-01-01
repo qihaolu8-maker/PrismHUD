@@ -101,6 +101,33 @@ public static class CompassReaderCases
         Check(!ReferenceEquals(updated,window.ReadHorizon(355)),"resample after movement");
         window.DropCompass();
         Check(window.Plans==null && window.ReadHorizon(356)!=null,"fresh search after leaving tab");
+        var desk=Scene();
+        var first=desk.ReadRobust(50,0,false);
+        Check(first is {Rows.Length:5,Model.ChoiceIndex:2} && first.Model.First.Steps[0].Target==3,
+            "model first move identified by item and exact target, not displayed name");
+        Check(ReferenceEquals(first,desk.ReadRobust(51,0,false)) && desk.Reads==1,
+            "unchanged pressure desk shares the immutable comparison");
+        desk.Advice=desk.reading.Choices[1];
+        var moved=desk.ReadRobust(52,0,false);
+        Check(moved.Model.ChoiceIndex==1 && moved.Model.First.Steps[0].Target==2 &&
+            !ReferenceEquals(moved,first) && desk.Reads==1,"changed lead rebinds without another hand scan");
+        desk.Advice=desk.reading.Choices[5];
+        var dry=desk.ReadRobust(53,2,true);
+        Check(dry is {Model:null,NoPotions:true,Reserve:2,Rows.Length:4} &&
+            dry.Rows.All(r=>r.First.Cost<=1 && r.Spent==0 && r.Replies.Length==3) &&
+            !dry.Status.Contains("条件"),"budget does not count as unknown coverage or permit future potion spend");
+        desk.reading.Choices.Add(new(ActionKind.PlayCard,new object()));
+        Check(desk.ReadRobust(54,2,true) is {Preferred:-1,Rows.Length:4} partial && partial.Status.Contains("条件"),
+            "unmodelled card remains uncertain with a budget");
+        desk.UnsafeSave=true;
+        Check(desk.ReadRobust(55,2,true)==null && desk.Plans.Options==null,"withdraw desk while save is protected");
+        desk.UnsafeSave=false;
+        var fresh=desk.ReadRobust(56,0,false);
+        Check(fresh.Model.ChoiceIndex==5 && !ReferenceEquals(fresh,first) && desk.Plans.Options.Count==5,
+            "restore live menu after protection, no leaked budget");
+        desk.DropCompass();
+        Check(!ReferenceEquals(fresh,desk.ReadRobust(57,0,false)) &&
+            ReferenceEquals(PilotGuard.Watch.Peek(desk.observed),desk.reading),"dropping desk does not use ticket");
         var ambiguous=Scene();ambiguous.reading.Choices.Add(ambiguous.Advice with{});ambiguous.ReadComparison(1);
         Check(ambiguous.Plans.Lead==null,"ambiguous duplicate physical binding");
         var altered=Scene();altered.Advice=altered.reading.Choices[5];altered.ReadComparison(1);

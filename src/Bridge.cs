@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("5.3.0.0")]
+[assembly: AssemblyVersion("6.0.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]

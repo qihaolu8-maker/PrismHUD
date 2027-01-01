@@ -14,10 +14,24 @@ internal sealed partial class Bridge
         int Stars,int Limit,object Run,object Queue,uint Serial);
     PlanSource planSource;
     Horizon horizonPreview;
+    Robust robustPreview;
+    int? robustLead;
     ulong pollPlan;
 
     internal void DropCompass(){
-        Plans=null;planSource=null;horizonPreview=null;pollPlan=0;
+        Plans=null;planSource=null;horizonPreview=null;robustPreview=null;pollPlan=0;
+    }
+    internal Robust ReadRobust(ulong now,int reserve,bool noPotions){
+        ReadComparison(now,reserve,noPotions);
+        if(Plans?.Options==null)return null;
+        if(robustPreview!=null && robustLead==Plans.Lead)return robustPreview;
+        // The comparison budget removes known actions intentionally. Only
+        // actual gaps in ReadTurn coverage should count against confidence.
+        int offered=planSource.Menu.Count(c=>c.Kind is ActionKind.PlayCard or ActionKind.UsePotion);
+        int missing=Math.Max(0,offered-planSource.Steps.Length);
+        var snapshot=new Horizon(Plans.Hit,Plans.Options,Plans.Options.Count+missing);
+        robustLead=Plans.Lead;
+        return robustPreview=Robust.Compare(snapshot,robustLead,noPotions,reserve);
     }
     internal Horizon ReadHorizon(ulong now){
         // Reuse the same live identity checks and search. Single-turn
@@ -95,7 +109,7 @@ internal sealed partial class Bridge
             if(!same || Plans?.Hit!=hit || prev.Stars!=data.Stars || prev.Limit!=data.Limit ||
                !prev.Steps.SequenceEqual(data.Actions)){
                 var options=BranchSearch.Compare(hit,data.Stars,data.Actions,data.Limit,reserve:reserve,noPotions:noPotions);
-                horizonPreview=null;
+                horizonPreview=null;robustPreview=null;
                 planSource=new(at,data.Actions.ToArray(),moves,options.Openings,data.Stars,data.Limit,run,queue,serial);
                 Plans=new(hit,options,null,"",reserve,noPotions);
             }

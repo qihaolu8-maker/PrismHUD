@@ -32,6 +32,8 @@ internal sealed class Horizon
     readonly StyleComparison options;
     readonly HandStep[] bottles;
     readonly bool incomplete;
+    internal StyleComparison Options=>options;
+    internal bool Incomplete=>incomplete;
     internal Threat Hit {get;}
     internal int Seen=>options.Seen;
     internal int Checks=>options.Checks;
@@ -55,7 +57,7 @@ internal sealed class Horizon
     internal static Horizon Build(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit)=>
         new(hit,BranchSearch.Compare(hit,stars,offers,cardLimit));
 
-    HorizonLine Simulate(string style,TurnLine first,int incoming,int equivalent=-1)
+    internal HorizonLine Simulate(string style,TurnLine first,int incoming,int equivalent=-1)
     {
         var replies=new List<HorizonReply>(bottles.Length+1);
         void Reply(HandStep? bottle){

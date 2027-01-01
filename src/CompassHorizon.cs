@@ -10,10 +10,11 @@ internal sealed partial class View
     HorizonScenario scenario;
     int pressure,horizonDetail=-1,horizonChoice;
 
-    void ResetHorizon(){
+    void ResetHorizon(bool keepPressure=false){
         if(down is >=452 and <=479)down=-1;
         horizonSource=null;scenario=null;
-        pressure=horizonChoice=0;horizonDetail=-1;
+        if(!keepPressure)pressure=0;
+        horizonChoice=0;horizonDetail=-1;
     }
 
     void HorizonPress(int id){
@@ -37,7 +38,9 @@ internal sealed partial class View
 
     void DrawHorizon(){
         if(!b.Solo || horizon==null){
-            ResetHorizon();
+            // A redraw may precede the first sample after returning from
+            // Robust. Invalidate the rows, not the user's pressure setting.
+            ResetHorizon(keepPressure:b.Solo);
             FieldEmpty(!b.Solo?"仅支持单人对局":"等待可核实的回合","需要稳定的手牌、行动与可见来袭");
             return;
         }
