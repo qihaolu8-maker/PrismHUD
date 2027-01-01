@@ -15,7 +15,13 @@ internal sealed partial class Bridge
 {
     // Sample the local player's actual objects. Never read draw order,
     // hidden enemy moves, pending mod options or future rewards.
-    internal AdaptiveFacts ReadAdaptive(Player player)
+    internal AdaptiveFacts ReadAdaptive(Player player)=>ScanAdaptive(player,false);
+
+    // The finish reader checks the exact dominion and its live counters.
+    // This exception is not available to retries or the general planner.
+    bool CanCheckFinishDread(Player p)=>ScanAdaptive(p,true).CanDeepen;
+
+    AdaptiveFacts ScanAdaptive(Player player,bool finishDread)
     {
         try{
             if(!Solo || PilotGuard.Moving || player==null ||
@@ -28,9 +34,11 @@ internal sealed partial class Bridge
             var hand=player.PlayerCombatState;
             bool battle=room is CombatRoom;
             bool acting=false;
-            if(run.GameMode==GameMode.Dread)
+            if(finishDread && (run.GameMode!=GameMode.Dread || run.Modifiers.Count!=0))
+                return AdaptiveFacts.Unavailable;
+            if(run.GameMode==GameMode.Dread && !finishDread)
                 scan.Unknown("恐惧模式 · 限定推演","按实际领地状态估算，未模拟所有触发。详见指挥台 → 恐惧模式。");
-            else if(run.GameMode!=GameMode.Standard || run.Modifiers.Count!=0)
+            else if(!finishDread && (run.GameMode!=GameMode.Standard || run.Modifiers.Count!=0))
                 scan.Unknown("特殊对局规则","额外规则未纳入推演，请核对当前模式。");
             static bool Native(object model)=>model?.GetType().Assembly==typeof(CardModel).Assembly;
             static string Source(object model)=>model==null?"来源缺失":

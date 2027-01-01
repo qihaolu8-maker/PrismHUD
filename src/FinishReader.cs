@@ -10,6 +10,8 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Dread;
+using MegaCrit.Sts2.Core.Models.Dread.Dominions;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -33,6 +35,7 @@ internal static class FinishBindings
     static readonly FieldInfo StarSet=typeof(CardModel).GetField("_starCostSet",Field);
     static readonly FieldInfo Stars=typeof(CardModel).GetField("_baseStarCost",Field);
     static readonly FieldInfo Vars=typeof(CardModel).GetField("_dynamicVars",Field);
+    static readonly FieldInfo PowerVars=typeof(PowerModel).GetField("_dynamicVars",Field);
     static bool Native(object v)=>v?.GetType().Assembly==typeof(CardModel).Assembly;
 
     // Action counts, on-kill triggers and side effects matter even for
@@ -66,7 +69,7 @@ internal static class FinishBindings
         internal int Strength,Dexterity,Artifact,Slippery,Cap,Blast;
         internal bool Weak,Vulnerable,NoBlock,Frail,Revives,Known=true;
 
-        internal Effects(Creature actor,bool hero){
+        internal Effects(Creature actor,bool hero,DominionModel domain=null){
             var seen=new HashSet<Type>();
             foreach(var power in actor.Powers){
                 if(!Native(power) || power.IsCanonical || !ReferenceEquals(actor,power.Owner) ||
@@ -82,6 +85,11 @@ internal static class FinishBindings
                     case ArtifactPower when n>0:Artifact=n;break;
                     case FrailPower when hero && n>0:Frail=true;break;
                     case NoBlockPower when hero && n>0:NoBlock=true;break;
+                    // These are only candidates for the Dread-only check below.
+                    // No allowance is made in standard mode or on another owner.
+                    case SlothPower when hero && domain is KnowledgeDemonDominion && n>0:break;
+                    case InsatiableDominionPower when hero && domain is InsatiableDominion:break;
+                    case AeonglassDominionPower when hero && domain is AeonglassDominion:break;
                     case SlipperyPower when !hero && n>0:Slippery=n;break;
                     case HardToKillPower when !hero && n>0:Cap=n;break;
                     case ExplosivePower when !hero && n>0:Blast=n;break;
@@ -90,6 +98,80 @@ internal static class FinishBindings
                 }
             }
         }
+    }
+
+    // DreadReader checks ownership and reads only previously populated values.
+    // The ordinary-room planner additionally requires a positive, observed
+    // effect of exactly this domain, with no conflicting cross-domain markers.
+    internal static bool MatchesDread(Player player,NCombatRoom room,Threat hit,DominionModel domain,
+        List<FinishEnemy> enemies,Dictionary<Creature,int> ids){
+        var run=player.RunState;
+        if(run.CurrentRoom is not CombatRoom {CombatState:{ } battle})return false;
+        // A single-player Dread run can include the native scaling model.
+        // These are run models, not permission to accept arbitrary modifiers.
+        if(!hit.InDread || hit.UnclearDread || run.GameMode!=GameMode.Dread ||
+           run.Modifiers.Count!=0 || run.RunModels is not [DreadRunModel] and not [MultiplayerScalingModel,DreadRunModel] ||
+           !run.RunModels.All(m=>m.GetType()==typeof(MultiplayerScalingModel) || m.GetType()==typeof(DreadRunModel)) ||
+           !ReferenceEquals(run.Dominion,domain) || !ReferenceEquals(battle.Dominion,domain) ||
+           DreadReader.Read(player) is not {Uncertain:false,Boss:false} facts ||
+           facts.Dominion!=domain.GetType().Name || facts.Act!=run.CurrentActIndex+1 ||
+           facts.Sloth!=hit.DreadLimit || (long)facts.Hunger+facts.Wither!=hit.EndDamage ||
+           facts.Beckon!=hit.EndLoss || facts.Enemies.Length!=enemies.Count ||
+           battle.Enemies.Count!=enemies.Count)return false;
+
+        int blast=0,slip=0;
+        for(int i=0;i<enemies.Count;i++){
+            var foe=battle.Enemies[i];
+            var e=enemies[i];var visible=facts.Enemies[i];
+            if(!ids.TryGetValue(foe,out int id) || id!=e.Id || foe.CombatId!=id ||
+               !foe.IsAlive || !foe.IsHittable || !e.Verified || e.Revives ||
+               foe.CurrentHp!=e.HP || foe.Block!=e.Block ||
+               visible.Explosive!=e.Explosive || visible.Slippery!=e.Slippery)return false;
+            blast=Math.Max(blast,e.Explosive);
+            slip=Math.Max(slip,e.Slippery);
+        }
+        if(hit.MaxBlast!=blast || hit.Slippery!=(slip>0) ||
+           (blast>0)!=(domain is WaterfallGiantDominion) ||
+           (slip>0)!=(domain is VantomDominion) ||
+           facts.Sloth.HasValue!=(domain is KnowledgeDemonDominion) ||
+           (facts.Hunger>0)!=(domain is InsatiableDominion) ||
+           (facts.Wither>0)!=(domain is AeonglassDominion) ||
+           (facts.Beckon>0)!=(domain is SoulFyshDominion))return false;
+
+        // An unoffered card can still charge an end-of-turn cost. Check the
+        // actual held instance, not a copy, localized name or presumed draw.
+        var hand=room.Ui.Hand;
+        foreach(var c in player.PlayerCombatState.Hand.Cards){
+            if(!Native(c))return false;
+            if(c is not (Wither or Beckon)){
+                if(c.HasTurnEndInHandEffect)return false;
+                continue;
+            }
+            if(!c.HasTurnEndInHandEffect || c is Wither && domain is not AeonglassDominion ||
+               c is Beckon && domain is not SoulFyshDominion || c.HasBeenRemovedFromState ||
+               c.Affliction!=null || c.Enchantment!=null || c.BaseReplayCount!=0 || c.ExtraReplayThisTurn!=0 ||
+               ModFacts.EnchantmentKey(c)!="" || Vars?.GetValue(c) is not DynamicVarSet {Count:1} vars ||
+               vars.Values.Single() is not {BaseValue:>0} value ||
+               value.GetType()!=(c is Wither?typeof(DamageVar):typeof(HpLossVar)) ||
+               value is DamageVar damage && damage.Props!=ValueProp.Unpowered)return false;
+            int slot=ActionCue.FindSlot(hand.ActiveHolders,c,h=>GodotObject.IsInstanceValid(h) &&
+                !h.IsQueuedForDeletion() && h.IsVisibleInTree()?h.CardModel:null);
+            if(slot<0 || hand.IsAwaitingPlay(hand.ActiveHolders[slot]))return false;
+        }
+        var powers=player.Creature.Powers;
+        return domain switch{
+            WaterfallGiantDominion=>enemies.All(e=>e.Explosive>0),
+            VantomDominion=>true, // A second enemy may have spent its own layers.
+            KnowledgeDemonDominion=>powers.OfType<SlothPower>().SingleOrDefault() is { } slow &&
+                slow.DisplayAmount>=0 && slow.DisplayAmount<=slow.Amount &&
+                slow.Amount-slow.DisplayAmount==facts.Sloth,
+            InsatiableDominion=>powers.OfType<InsatiableDominionPower>().SingleOrDefault() is { } loss &&
+                PowerVars?.GetValue(loss) is DynamicVarSet vars && vars.TryGetValue("Damage",out var value) &&
+                value?.GetType()==typeof(DamageVar) && loss.DisplayAmount==facts.Hunger,
+            AeonglassDominion=>powers.OfType<AeonglassDominionPower>().Count()==1,
+            SoulFyshDominion=>true,
+            _=>false
+        };
     }
 
     internal static FinishEnemy Enemy(EncounterModel encounter,Creature foe,EnemyThreat read){
@@ -180,11 +262,13 @@ internal sealed partial class Bridge
             int stars=hand.Stars,limit=ModFacts.CardPlaysLeft(p);
             if(live.DreadLimit is int cap)limit=Math.Min(limit,cap);
             if(limit<0 || stars<0 || live.Energy<0 || live.Block<0 || live.HP>live.MaxHP)return null;
-            var fx=new FinishBindings.Effects(hero,true);
-            bool complete=fx.Known && !live.InDread && !live.HasEndCost && run.GameMode==GameMode.Standard &&
+            var domain=live.InDread && run.GameMode==GameMode.Dread?run.Dominion:null;
+            var fx=new FinishBindings.Effects(hero,true,domain);
+            bool complete=fx.Known && (domain!=null ||
+                !live.InDread && !live.HasEndCost && run.GameMode==GameMode.Standard) &&
                 run.Modifiers.Count==0 && battle.RoomType==RoomType.Monster &&
                 state.Allies.All(actor=>ReferenceEquals(actor,hero)) && FinishBindings.Gear(p) &&
-                ReadAdaptive(p).CanDeepen;
+                (domain!=null || ReadAdaptive(p).CanDeepen);
 
             // Re-read actual visible intent sprites. The report is sorted
             // by threat, not by enemy slot. Bind using the unique combat ID.
@@ -235,6 +319,9 @@ internal sealed partial class Bridge
                 if(bound.All && move.B!=null || !targets.Add((slot,target)))return null;
                 cards.Add(bound);
             }
+            if(domain!=null && complete)
+                complete=cards.Count>0 && FinishBindings.MatchesDread(p,room,live,domain,enemies,ids) && CanCheckFinishDread(p) &&
+                    ReferenceEquals(run.Dominion,domain) && ReferenceEquals(battle.CombatState.Dominion,domain);
             var fresh=PilotGuard.Sample(p);
             if(!at.Same(fresh) || !ReferenceEquals(PilotGuard.Watch.Peek(fresh),d) ||
                 !ReferenceEquals(run,RunSession.State) || !ReferenceEquals(run.CurrentRoom,battle) ||
@@ -250,7 +337,8 @@ internal sealed partial class Bridge
                 if(menu[i].Kind!=current.Kind || !ReferenceEquals(menu[i].A,current.A) ||
                     !ReferenceEquals(menu[i].B,current.B))return null;
             }
-            return new(live,stars,limit,fx.Strength,enemies.ToArray(),cards.ToArray(),complete,fx.Weak);
+            return new(live,stars,limit,fx.Strength,enemies.ToArray(),cards.ToArray(),complete,fx.Weak,
+                complete && domain!=null?domain.GetType().Name:"");
         }catch(Exception ex) when(ex is InvalidOperationException or ArgumentException or MemberAccessException or
             IndexOutOfRangeException or KeyNotFoundException or NullReferenceException){
             return null; // A detached UI node or unavailable binding cannot authorize a change.

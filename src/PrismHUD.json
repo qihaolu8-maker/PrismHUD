@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 6.2.0 · 智能斩杀与目标选择",
+  "name": "棱镜 6.3.0 · 恐惧模式战术",
   "author": "Prism HUD",
-  "description": "核对可见手牌、命中段数和敌方威胁；单人自动战斗可在近分时优先斩杀，按实际出牌逐次复查。",
-  "version": "6.2.0",
+  "description": "按本局领地核对爆炸先后、滑溜与回合结算。F7/F8 在已验证的普通遭遇中选择更稳的首步，未知效果仍保留保护。",
+  "version": "6.3.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

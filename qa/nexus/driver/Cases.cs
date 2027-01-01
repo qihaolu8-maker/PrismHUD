@@ -409,6 +409,70 @@ namespace PrismHUD {
             sample.Enemies[0]=sample.Enemies[0] with{HP=80};
             Check(!ReferenceEquals(cached,cache.Compare(sample,false)) && !cache.Compare(sample,false).Best.Full,
                 "in-place health change invalidates cached preview");
+            var waterfall=finishing with{InDread=true,MaxBlast=3,Incoming=7,Energy=4};
+            p.Cards.Clear();p.Cards.AddRange([hammer,strong]);d=Options();
+            var order=new FinishInput(waterfall,0,6,0,[new(7,"foe",24,0,7,Explosive:3)],
+                [new(0,0,"hammer",3,0,7,32),new(1,1,"guard+",1,0,-1,0,Block:8)],
+                Dominion:"WaterfallGiantDominion");
+            Prepare(waterfall);ui.FinishSample=order;
+            ui.Scores=[.48,.45,.07];ui.Policy.Set(Preset.Auto);ui.Policy.Tactics=2;
+            foreach(bool full in new[]{true,false}){
+                ui.FullActive=full;ui.Driving=true;
+                Check(Picks(d.Choices[1]) && ui.Selected is {Dread:true,Robust:false,Finish:false,Rescue:false} &&
+                    ui.Selected.Reason.Contains("恐惧"),"Dread guard only when active");
+                index=0;
+                Check(ui.ValidateTactic(p,d,ref index,out rescue)&&!rescue&&index==1,"fresh Dread first card");
+                Revoke(()=>ui.FinishSample=order with{Dominion="VantomDominion"},"changed dominion");
+                ui.FinishSample=order;
+                Revoke(()=>ui.FinishSample=order with{Complete=false},"Dread proof missing");
+                ui.FinishSample=order;
+                Revoke(()=>ui.FullActive=!full,"Dread handoff");ui.FullActive=full;
+                Revoke(()=>ui.FinishSample=order with{Enemies=[order.Enemies[0] with{HP=23}]},"enemy lost HP");
+                ui.FinishSample=order;
+                Revoke(()=>ui.rerouted=d,"Dread retry branch");ui.rerouted=null;
+                Revoke(()=>ui.Policy.Guard=false,"Dread guard disabled");ui.Policy.Guard=true;
+                Revoke(()=>PilotGuard.KeepingPotions=true,"Dread potion held");PilotGuard.KeepingPotions=false;
+                Revoke(()=>ui.Scores[1]=.32,"Dread margin");ui.Scores[1]=.45;
+                Revoke(()=>ui.Policy.Change(Channel.Battle,Rule.Ask),"Dread manual consent");ui.Policy.Set(Preset.Auto);
+            }
+            ui.Driving=false;Check(Picks(d.Choices[0]),"inspection does not apply Dread plan");
+            ui.Driving=true;ui.FinishSample=order with{Dominion="unknown"};
+            Check(Picks(d.Choices[0]),"unknown domain has no fallthrough to finish");
+            var passive=new Creature{CombatState=p.Creature.CombatState,CombatId=8,CurrentHp=23};
+            foe.CurrentHp=21;
+            d=new Decision{Choices=[new(ActionKind.PlayCard,hammer,passive),new(ActionKind.PlayCard,hammer,foe),end]};
+            ui.Scores=[.997,.002,.001];
+            var split=waterfall with{Block=8,Energy=3,EnemyCount=2};
+            void PreparePair(){
+                Prepare(split);
+                var bytes=ui.Frame;Array.Resize(ref bytes,bytes.Length+20);
+                Buffer.BlockCopy(BitConverter.GetBytes(bytes.Length),0,bytes,7*4,4);
+                Buffer.BlockCopy(BitConverter.GetBytes(2),0,bytes,209*4,4);
+                ui.Frame=bytes;
+            }
+            PreparePair();
+            var same=new FinishInput(split,0,6,0,[new(8,"passive",23,0,0,Explosive:3),new(7,"threat",21,0,7,Explosive:3)],
+                [new(0,0,"hammer",3,0,8,32),new(1,0,"hammer",3,0,7,32)],Dominion:"WaterfallGiantDominion");
+            ui.FinishSample=same;
+            foreach(var full in new[]{false,true}){
+                ui.FullActive=full;
+                Check(!ui.Policy.BlastPriority && Picks(d.Choices[0]),"large margin untouched by default");
+                ui.Policy.BlastPriority=true;
+                Check(Picks(d.Choices[1]) && ui.Selected.Dread && ui.Selected.Reason.Contains("防爆优先"),
+                    "high-scored target changed on identical hammer");
+                index=0;Check(ui.ValidateTactic(p,d,ref index,out rescue)&&index==1&&!rescue,"confirmed identical card and price");
+                Revoke(()=>ui.Policy.BlastPriority=false,"switch revoked before play");ui.Policy.BlastPriority=true;
+                var originalTarget=d.Choices[1];
+                d.Choices[1]=new(ActionKind.PlayCard,bash,foe);
+                Check(Picks(d.Choices[0]),"identity differs even with identical slot in snapshot");
+                d.Choices[1]=originalTarget;
+                ui.FinishSample=same with{Enemies=[same.Enemies[0],same.Enemies[1] with{HP=33}]};
+                Check(Picks(d.Choices[0]),"one target is not in range");
+                ui.FinishSample=same with{Cards=[same.Cards[0],same.Cards[1] with{Cost=2}]};
+                Check(Picks(d.Choices[0]),"different cost");
+                ui.FinishSample=same;
+                ui.Policy.BlastPriority=false;
+            }
             return passed;
         }
     }

@@ -99,6 +99,8 @@ internal sealed class Policy
     readonly Rule[] rules=new Rule[Channels.Length];
     public Preset Mode {get;private set;}
     public bool Guard=true;
+    // Opt-in exception to the score margin only, never to the safety gates.
+    public bool BlastPriority {get;set;}
     // 0: raw model, 1: review lethal lines only, 2: compare close calls too.
     public int Tactics=2;
     // Non-combat planning: model only, display comparisons, or ask on a change.

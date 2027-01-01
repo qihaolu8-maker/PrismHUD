@@ -13,7 +13,12 @@ internal sealed record FinishCard(int ChoiceIndex,int Slot,string Name,int Cost,
     int Hits=1,int Block=0,int Strength=0,bool ApplyVulnerable=false,bool All=false,bool Verified=true);
 
 internal sealed record FinishInput(Threat Hit,int Stars,int CardLimit,int Strength,FinishEnemy[] Enemies,
-    FinishCard[] Cards,bool Complete=true,bool Weak=false);
+    FinishCard[] Cards,bool Complete=true,bool Weak=false,string Dominion="")
+{
+    internal bool Same(FinishInput b)=>b!=null && Hit==b.Hit && Complete==b.Complete && Weak==b.Weak &&
+        Dominion==b.Dominion && Strength==b.Strength && Stars==b.Stars && CardLimit==b.CardLimit &&
+        Enemies.AsSpan().SequenceEqual(b.Enemies) && Cards.AsSpan().SequenceEqual(b.Cards);
+}
 
 internal sealed record FinishLine(TurnLine Line,int ThreatRemoved,bool Full)
 {
@@ -27,6 +32,8 @@ internal sealed class FinishSearch
 {
     internal const int MaxDepth=6,MaxRows=48,MaxEnemies=8,MaxSeen=16384,MaxChecks=98304;
     readonly FinishLine[] rows;
+    readonly FinishInput snapshot;
+    internal bool Matches(FinishInput input)=>snapshot?.Same(input)==true;
     readonly bool lethal;
     internal int Seen {get;}
     internal int Checks {get;}
@@ -42,16 +49,18 @@ internal sealed class FinishSearch
     internal FinishLine ForChoice(int index)=>Copy(Array.Find(rows,r=>r.Index==index));
 
     FinishSearch(string status,bool truncated=false,FinishLine[] ranked=null,bool complete=false,
-        bool lethal=false,int seen=0,int checks=0,int depth=0)
+        bool lethal=false,int seen=0,int checks=0,int depth=0,FinishInput source=null)
     {
         Status=status;Truncated=truncated;Complete=complete;this.lethal=lethal;
         rows=ranked??[];Seen=seen;Checks=checks;Depth=depth;
-        Tied=rows.Length>1 && Rank(rows[0])==Rank(rows[1]);
+        snapshot=source;
+        bool dread=source?.Hit.InDread==true;
+        Tied=rows.Length>1 && Rank(rows[0],dread)==Rank(rows[1],dread);
     }
 
     internal FinishLine Recommend(int model)
     {
-        if(!Complete || Truncated || Tied || lethal || rows.Length<2)return null;
+        if(!Complete || Truncated || Tied || lethal || rows.Length<2 || snapshot.Hit.InDread)return null;
         var top=rows[0];
         if(top.Index==model || !top.Verified || top.Line.Remaining<=0 ||
            Array.Find(rows,r=>r.Index==model) is not {Verified:true} prior || prior.Full ||
@@ -64,11 +73,14 @@ internal sealed class FinishSearch
 
     // Killing a more dangerous enemy is a preference, NOT permission to
     // erase its outgoing attack. Remaining always charges the original hit.
-    static (bool,bool,int,int,int,int,int,int,int) Rank(int left,bool full,int removed,int kills,
-        int length,int cost,int stars,int damage)=>
-        (left>0,full,removed,left,kills,-length,-cost,-stars,damage);
-    static (bool,bool,int,int,int,int,int,int,int) Rank(FinishLine row)=>Rank(row.Line.Remaining,
-        row.Full,row.ThreatRemoved,row.Line.Reached,row.Line.Steps.Length,row.Line.Cost,row.Line.Stars,row.Line.Damage);
+    // With Dread, prefer blocking a blast before it happens. For equal
+    // survival and threat, retain real damage after breaking Slippery.
+    static (bool,bool,int,int,int,int,int,int,int,int,int) Rank(int left,bool full,int removed,int kills,
+        int length,int cost,int stars,int damage,int blast,bool dread)=>
+        (left>0,full,removed,left,kills,dread?-blast:0,dread?damage:0,-length,-cost,-stars,damage);
+    static (bool,bool,int,int,int,int,int,int,int,int,int) Rank(FinishLine row,bool dread)=>Rank(row.Line.Remaining,
+        row.Full,row.ThreatRemoved,row.Line.Reached,row.Line.Steps.Length,row.Line.Cost,row.Line.Stars,row.Line.Damage,
+        row.Line.BlastLoss,dread);
 
     struct Body
     {
@@ -213,8 +225,8 @@ internal sealed class FinishSearch
                 int loss=(int)Math.Min(int.MaxValue,(long)next.BlastLoss+endLoss);
                 int left=hidden?0:Math.Max(0,hit.HP-loss);
                 bool full=next.Kills==enemies.Length && next.BlastLoss<hit.HP;
-                var rank=Rank(left,full,next.Removed,next.Kills,depth+1,next.Cost,next.Stars,next.Damage);
-                if(best==null || rank.CompareTo(Rank(best))>0){
+                var rank=Rank(left,full,next.Removed,next.Kills,depth+1,next.Cost,next.Stars,next.Damage,next.BlastLoss,hit.InDread);
+                if(best==null || rank.CompareTo(Rank(best,hit.InDread))>0){
                     var line=new TurnLine(path[..(depth+1)],next.Cost,next.Stars,next.Block,next.Damage,loss,next.Kills){
                         Remaining=left,Slipped=next.Slipped,BlastSpent=next.Spent,BlastLoss=next.BlastLoss,
                         Verified=next.Verified};
@@ -230,12 +242,13 @@ internal sealed class FinishSearch
             lines[i]=best;
         }
         Array.Sort(lines,(a,b)=>{
-            int order=Rank(b).CompareTo(Rank(a));
+            int order=Rank(b,hit.InDread).CompareTo(Rank(a,hit.InDread));
             return order!=0?order:a.Index.CompareTo(b.Index);
         });
         string status=cut?"搜索已截断 · 仅供试算":!complete?"效果或候选未核实 · 仅供试算":
             hit.Level==Danger.Lethal || lines[0].Line.Remaining==0?"本轮有致命风险 · 不自动改荐":
             lines[0].Full?"基础伤害可覆盖全场":lines[0].Line.Reached>0?"部分目标可达线 · 未扣来袭":"未找到可核实的击杀";
-        return new(status,cut,lines,complete,hit.Level==Danger.Lethal,seen,checks,longest);
+        return new(status,cut,lines,complete,hit.Level==Danger.Lethal,seen,checks,longest,
+            input with{Enemies=enemies,Cards=input.Cards.ToArray()});
     }
 }

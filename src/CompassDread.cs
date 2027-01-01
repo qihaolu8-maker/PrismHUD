@@ -8,16 +8,22 @@ internal sealed partial class View
 {
     const int DreadPageSize=3;
     int dreadIndex,dreadPage;
-    bool dreadGuide;
+    bool dreadGuide,compareDread;
+    DreadBoard board;
 
     void ResetDread(){
-        if(down is >=421 and <=449)down=-1;
-        dreadIndex=dreadPage=0;dreadGuide=false;
+        if(down is >=421 and <=449 or 550)down=-1;
+        dreadIndex=dreadPage=0;dreadGuide=compareDread=false;board=null;
     }
     void DreadPress(int id){
         int count=DreadRules.All.Length;
-        if(id==421){dreadGuide=false;dreadPage=0;}
-        else if(id==422)dreadGuide=true;
+        if(id==550 && !dreadGuide && compareDread && !b.Driving && !PilotGuard.Confirmation.Waiting){
+            b.Policy.BlastPriority=!b.Policy.BlastPriority;
+            Save();
+        }else if(id is 421 or 422 or 447){
+            dreadGuide=id==422;compareDread=id==447;dreadPage=0;
+            compassNext=0;board=null;b.DropCompass();
+        }
         else if(!dreadGuide && id is 423 or 424)dreadPage=Math.Max(0,dreadPage+(id==423?-1:1));
         else if(dreadGuide && count>0){
             if(id is 425 or 426)dreadIndex=(dreadIndex+count+(id==425?-1:1))%count;
@@ -27,11 +33,14 @@ internal sealed partial class View
     }
 
     void DrawDread(){
-        float half=(W-38)/2;
-        Chip(421,new R(16,165,half,34),"当前领地",!dreadGuide);
-        Chip(422,new R(22+half,165,half,34),$"领地图鉴 · {DreadRules.All.Length}",dreadGuide,
+        float third=(W-44)/3;
+        Chip(421,new R(16,165,third,34),"当前领地",!dreadGuide&&!compareDread);
+        Chip(447,new R(22+third,165,third,34),"打法对照",compareDread,
+            "比较同一局面的模型首步与领地试算，单列爆炸扣血。不进行操作。");
+        Chip(422,new R(28+third*2,165,third,34),W<450?"领地图鉴":$"领地图鉴 · {DreadRules.All.Length}",dreadGuide,
             "浏览静态规则示例，不修改当前领地。");
         if(dreadGuide){DrawDominions();return;}
+        if(compareDread){DrawDreadBoard();return;}
         if(!b.Solo || PilotGuard.Moving || dread==null){
             dreadPage=0;
             FieldEmpty("未确认当前恐惧领地","非恐惧模式也可查看上方领地图鉴");

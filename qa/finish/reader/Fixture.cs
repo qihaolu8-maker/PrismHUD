@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Dread;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
@@ -37,6 +38,7 @@ namespace MegaCrit.Sts2.Core.Localization.DynamicVars {
     class DamageVar(decimal value):DynamicVar(value){public ValueProp Props;}
     class BlockVar(decimal value):DynamicVar(value){public ValueProp Props;}
     sealed class HitCountVar(decimal value):DynamicVar(value);
+    sealed class HpLossVar(decimal value):DynamicVar(value);
     sealed class PowerVar<T>(decimal value):DynamicVar(value);
     sealed class DynamicVarSet:Dictionary<string,DynamicVar> {
         internal DamageVar Damage=>(DamageVar)this["Damage"];
@@ -44,11 +46,15 @@ namespace MegaCrit.Sts2.Core.Localization.DynamicVars {
     }
 }
 namespace MegaCrit.Sts2.Core.Models {
+    class RunModel {}
+    sealed class MultiplayerScalingModel:RunModel;
     class MonsterModel {public bool IsCanonical;public Creature Creature;}
     class EncounterModel {}
     class PowerModel {
         internal Creature Owner;public bool IsVisible=true,IsCanonical;
-        public int Amount;
+        public int Amount,DisplayAmount;
+        private DynamicVarSet _dynamicVars;
+        internal void Ready(DynamicVarSet set)=>_dynamicVars=set;
     }
     class RelicModel {public bool IsMelted,IsCanonical;public Player Owner;}
     class CardModel {
@@ -58,7 +64,7 @@ namespace MegaCrit.Sts2.Core.Models {
         private DynamicVarSet _dynamicVars;
         public int CanonicalStarCost=-1,CurrentUpgradeLevel,BaseReplayCount,ExtraReplayThisTurn;
         public int? TemporaryStarCost;
-        public bool IsCanonical,HasBeenRemovedFromState;
+        public bool IsCanonical,HasBeenRemovedFromState,HasTurnEndInHandEffect;
         public TargetType TargetType=TargetType.AnyEnemy;
         public object Affliction,Enchantment;
         internal string Extra="",Title="同名牌";
@@ -73,6 +79,8 @@ namespace MegaCrit.Sts2.Core.Models {
     }
 }
 namespace MegaCrit.Sts2.Core.Models.Cards {
+    sealed class Wither:CardModel;
+    sealed class Beckon:CardModel;
     sealed class StrikeIronclad:CardModel; sealed class StrikeSilent:CardModel; sealed class StrikeFool:CardModel;
     sealed class StrikeNecrobinder:CardModel; sealed class StrikeRegent:CardModel; sealed class StrikeDefect:CardModel;
     sealed class DefendIronclad:CardModel; sealed class DefendSilent:CardModel; sealed class DefendFool:CardModel;
@@ -82,11 +90,27 @@ namespace MegaCrit.Sts2.Core.Models.Cards {
     sealed class Thunderclap:CardModel; sealed class Inflame:CardModel;
 }
 namespace MegaCrit.Sts2.Core.Models.Powers {
+    sealed class InsatiableDominionPower:PowerModel;
+    sealed class SlothPower:PowerModel;
+    sealed class AeonglassDominionPower:PowerModel;
+    sealed class AmnesiaPower:PowerModel;
     sealed class StrengthPower:PowerModel; sealed class DexterityPower:PowerModel;
     sealed class VulnerablePower:PowerModel; sealed class ArtifactPower:PowerModel;
     sealed class WeakPower:PowerModel; sealed class FrailPower:PowerModel; sealed class NoBlockPower:PowerModel;
     sealed class ExplosivePower:PowerModel; sealed class SlipperyPower:PowerModel; sealed class HardToKillPower:PowerModel;
     sealed class AdaptablePower:PowerModel; sealed class ThornsPower:PowerModel;
+}
+namespace MegaCrit.Sts2.Core.Models.Dread {
+    class DominionModel {public bool IsCanonical;public RunState RunState;}
+    sealed class DreadRunModel:RunModel;
+}
+namespace MegaCrit.Sts2.Core.Models.Dread.Dominions {
+    sealed class AeonglassDominion:DominionModel; sealed class CeremonialBeastDominion:DominionModel;
+    sealed class InsatiableDominion:DominionModel; sealed class KaiserCrabDominion:DominionModel;
+    sealed class KinDominion:DominionModel; sealed class KnowledgeDemonDominion:DominionModel;
+    sealed class LagavulinMatriarchDominion:DominionModel; sealed class QueenDominion:DominionModel;
+    sealed class SoulFyshDominion:DominionModel; sealed class TestSubjectDominion:DominionModel;
+    sealed class VantomDominion:DominionModel; sealed class WaterfallGiantDominion:DominionModel;
 }
 namespace MegaCrit.Sts2.Core.Models.Relics {
     sealed class BurningBlood:RelicModel; sealed class BlackBlood:RelicModel; sealed class BloodVial:RelicModel;
@@ -129,6 +153,8 @@ namespace MegaCrit.Sts2.Core.Entities.Players {
 }
 namespace MegaCrit.Sts2.Core.Entities.Creatures {
     sealed class Creature {
+        public string Name="test";
+        public Player Player;
         public int CurrentHp,MaxHp,Block;
         public bool IsEnemy,IsAlive=true,IsHittable=true;
         public uint? CombatId;
@@ -141,6 +167,7 @@ namespace MegaCrit.Sts2.Core.Combat {
     enum PlayerTurnPhase { Play,End }
     enum CombatSide { Player,Enemy }
     sealed class CombatState {
+        public DominionModel Dominion;
         public List<Creature> Enemies=new(),Allies=new();
         public List<Player> Players=new();
         public CombatSide CurrentSide=CombatSide.Player;
@@ -148,7 +175,7 @@ namespace MegaCrit.Sts2.Core.Combat {
     }
     sealed class CombatManager {
         public static CombatManager Instance;
-        public bool IsInProgress=true,IsStarting,IsOverOrEnding,IsEnemyTurnStarted,PlayerActionsDisabled;
+        public bool IsInProgress=true,IsStarting,IsOverOrEnding,IsEnemyTurnStarted,PlayerActionsDisabled,IsAboutToLose;
         public CombatState State;
         public CombatState DebugOnlyGetState()=>State;
     }
@@ -164,13 +191,16 @@ namespace MegaCrit.Sts2.Core.Multiplayer.Game {
 namespace MegaCrit.Sts2.Core.Runs {
     enum GameMode { Standard,Dread }
     sealed class RunState {
+        public int CurrentActIndex=1;
+        public DominionModel Dominion;
+        public List<RunModel> RunModels=[];
         public List<Player> Players=new();public object CurrentRoom;
         public GameMode GameMode;public List<object> Modifiers=new();
     }
     sealed class Queue {public bool IsEmpty=true;public uint NextActionId;}
     sealed class RunManager {
         public static RunManager Instance;
-        public bool IsInProgress=true,IsChangingRooms;
+        public bool IsInProgress=true,IsChangingRooms,IsCleaningUp,HasRunEnded;
         public Net NetService=new();
         public Queue ActionQueueSet=new();
     }
@@ -210,10 +240,13 @@ namespace PrismHUD {
     internal sealed record FinishCard(int ChoiceIndex,int Slot,string Name,int Cost,int Stars,int Target,int Damage,
         int Hits=1,int Block=0,int Strength=0,bool ApplyVulnerable=false,bool All=false,bool Verified=true);
     internal sealed record FinishInput(Threat Hit,int Stars,int CardLimit,int Strength,FinishEnemy[] Enemies,
-        FinishCard[] Cards,bool Complete=true,bool Weak=false);
+        FinishCard[] Cards,bool Complete=true,bool Weak=false,string Dominion="");
     internal readonly record struct Threat(int HP,int MaxHP,int Block,int Energy,int Incoming,int EnemyCount,
         int Attacks,int Turn,bool Complete=true,bool RespawnFading=false,bool UpdatingIntent=false,int PracticeTurns=0,
-        int? DreadLimit=null,bool HasEndCost=false,bool InDread=false);
+        int? DreadLimit=null,bool InDread=false,bool UnclearDread=false,int EndDamage=0,int EndLoss=0,
+        int MaxBlast=0,bool Slippery=false){
+        public bool HasEndCost=>EndDamage>0 || EndLoss>0;
+    }
     internal readonly record struct EnemyThreat(string Name,uint? Id,int Seen,bool Unknown=false);
     internal sealed record ThreatOrder(int Turn,int Incoming,EnemyThreat[] Rows){
         public int Unknown=>Rows.Count(r=>r.Unknown);
@@ -228,6 +261,7 @@ namespace PrismHUD {
         public bool Same(At other)=>this==other;
     }
     static class PilotGuard {
+        public static bool Moving;
         public static At Sample(Player p)=>new(NCombatRoom.Instance,p);
         public static class Watch {
             public static object Ticket;
@@ -259,6 +293,8 @@ namespace PrismHUD {
     internal sealed partial class Bridge {
         public bool Solo=true,CanDeepen=true;
         public static string Clean(string s)=>s;
-        internal Bridge ReadAdaptive(Player p)=>this;
+        internal Bridge ReadAdaptive(Player p)=>p.RunState.GameMode==GameMode.Dread?new(){CanDeepen=false}:this;
+        internal int DreadChecks;
+        bool CanCheckFinishDread(Player p){DreadChecks++;return CanDeepen;}
     }
 }

@@ -56,10 +56,13 @@ internal sealed partial class View
         if(compassTab==3){UpdateCamps(now);return;}
         if(compassTab==4){UpdateTrade(now);return;}
         if(compassTab==5){
-            if(!b.Solo || PilotGuard.Moving){dread=null;compassNext=0;return;}
+            if(!b.Solo || PilotGuard.Moving){dread=null;board=null;compassNext=0;return;}
+            if(!b.InCombat || b.AwaitingScreen || b.Thinking || b.UnsafeSave)board=null;
             if(now>=compassNext){
                 compassNext=now+150;
                 dread=b.ReadDread();
+                board=compareDread && dread is {Uncertain:false,Boss:false} && b.InCombat &&
+                    !b.AwaitingScreen && !b.Thinking && !b.UnsafeSave?b.ReadDreadBoard(now):null;
             }
             return;
         }

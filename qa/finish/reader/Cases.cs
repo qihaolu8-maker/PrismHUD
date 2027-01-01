@@ -7,6 +7,8 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Dread;
+using MegaCrit.Sts2.Core.Models.Dread.Dominions;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -25,6 +27,7 @@ public static class FinishCases
     sealed class OtherCard:CardModel;
     sealed class OtherEnemy:MonsterModel;
     sealed class OtherDamage(int amount):DamageVar(amount);
+    static class Other {internal sealed class WaterfallGiantDominion:DominionModel;}
 
     sealed class Scene {
         public readonly Bridge UI=new();
@@ -229,6 +232,143 @@ public static class FinishCases
         Reject(s=>CombatReadout.During=()=>RunManager.Instance.ActionQueueSet.NextActionId++,"action during read");
         Reject(s=>CombatReadout.During=()=>s.Battle.CurrentSide=CombatSide.Enemy,"enemy turn during read");
         Reject(s=>CombatReadout.During=()=>s.Screen.Ui.Hand=new(),"hand rebound during read");
+        Dread(Check);
         return checks;
+    }
+
+    static void Dread(Action<bool,string> check){
+        Scene New(DominionModel domain){
+            var s=new Scene();
+            s.P.Creature.Player=s.P;
+            s.Run.GameMode=GameMode.Dread;
+            s.Run.RunModels.AddRange([new MultiplayerScalingModel(),new DreadRunModel()]);
+            s.Run.Dominion=s.Battle.Dominion=domain;
+            domain.RunState=s.Run;
+            s.Live=s.Live with{InDread=true};
+            return s;
+        }
+        Scene Water(){
+            var s=New(new WaterfallGiantDominion());
+            s.Left.Powers.Add(new ExplosivePower{Owner=s.Left,Amount=3});
+            s.Right.Powers.Add(new ExplosivePower{Owner=s.Right,Amount=5});
+            s.Live=s.Live with{MaxBlast=5};
+            return s;
+        }
+        Scene Sloth(){
+            var s=New(new KnowledgeDemonDominion());
+            s.P.Creature.Powers.Add(new SlothPower{Owner=s.P.Creature,Amount=4,DisplayAmount=2});
+            s.Live=s.Live with{DreadLimit=2};
+            return s;
+        }
+        Scene Hunger(){
+            var s=New(new InsatiableDominion());
+            var cost=new InsatiableDominionPower{Owner=s.P.Creature,Amount=1,DisplayAmount=4};
+            cost.Ready(new(){{"Damage",new DamageVar(4){Props=ValueProp.Unpowered}}});
+            s.P.Creature.Powers.Add(cost);
+            s.Live=s.Live with{EndDamage=4};
+            return s;
+        }
+        Scene Held(bool piercing){
+            var s=New(piercing?new SoulFyshDominion():new AeonglassDominion());
+            CardModel status= piercing?new Beckon():new Wither();
+            status.HasTurnEndInHandEffect=true;
+            if(piercing){
+                status.Ready(-1,new(){{"HpLoss",new HpLossVar(3)}});
+                s.Live=s.Live with{EndLoss=3};
+            }else{
+                s.P.Creature.Powers.Add(new AeonglassDominionPower{Owner=s.P.Creature,Amount=1});
+                status.Ready(-1,new(){{"Damage",new DamageVar(5){Props=ValueProp.Unpowered}}});
+                s.Live=s.Live with{EndDamage=5};
+            }
+            s.Add(status);
+            return s;
+        }
+        void Block(Scene s,Action<Scene> mutate,string why){
+            mutate(s);
+            var result=s.Read();
+            check(result==null || !result.Complete && result.Dominion=="",why);
+        }
+        var sample=Water();
+        var read=sample.Read();
+        check(read is {Complete:true,Dominion:nameof(WaterfallGiantDominion),Cards.Length:3} &&
+            read.Enemies[0] is {Id:4,Explosive:3,Incoming:0} && read.Enemies[1] is {Id:17,Explosive:5,Incoming:12},
+            "visible explosions bound to different real combat IDs");
+        check(!sample.UI.ReadAdaptive(sample.P).CanDeepen && sample.UI.DreadChecks==1,
+            "allowance is confined to the verified reader");
+        Block(Water(),s=>s.UI.CanDeepen=false,"adaptive mod conflict");
+        Block(Water(),s=>s.Run.GameMode=GameMode.Standard,"stale mode");
+        Block(Water(),s=>s.Live=s.Live with{InDread=false},"unmarked Dread threat");
+        Block(Water(),s=>s.Live=s.Live with{UnclearDread=true},"uncertain threat");
+        Block(Water(),s=>s.Live=s.Live with{MaxBlast=3},"stale explosion value");
+        Block(Water(),s=>s.Live=s.Live with{Slippery=true},"conflicting hit flags");
+        Block(Water(),s=>s.Left.Powers.Clear(),"cannot infer unobserved damage from the boss");
+        Block(Water(),s=>s.Right.Powers[0].IsVisible=false,"invisible explosion");
+        Block(Water(),s=>s.Right.Powers[0].IsCanonical=true,"canonical power");
+        Block(Water(),s=>s.Right.Powers[0].Owner=s.Left,"power on the wrong actor");
+        Block(Water(),s=>s.Right.Powers.Add(new SlipperyPower{Owner=s.Right,Amount=1}),"mixed domains");
+        Block(Water(),s=>s.Right.Powers.Add(new ThornsPower{Owner=s.Right,Amount=3}),"retaliation");
+        Block(Water(),s=>s.Left.Powers.Add(s.Left.Powers[0]),"duplicate status");
+        Block(Water(),s=>s.Right.Powers[0].Amount=0,"exhausted explosive");
+        Block(Water(),s=>s.Room.RoomType=RoomType.Boss,"boss room");
+        Block(Water(),s=>s.Room.RoomType=RoomType.Elite,"elite room");
+        Block(Water(),s=>s.Run.Dominion=null,"lost domain");
+        Block(Water(),s=>s.Run.Dominion.IsCanonical=true,"canonical domain");
+        Block(Water(),s=>s.Run.Dominion.RunState=new(),"foreign domain");
+        Block(Water(),s=>s.Battle.Dominion=new WaterfallGiantDominion{RunState=s.Run},"encounter mismatch");
+        Block(Water(),s=>s.Battle.Dominion=s.Run.Dominion=new Other.WaterfallGiantDominion{RunState=s.Run},
+            "same name is not a native domain");
+        Block(Water(),s=>s.P.Creature.Player=new(),"foreign hero");
+        Block(Water(),s=>s.Run.Modifiers.Add(new object()),"unknown modifier");
+        Block(Water(),s=>s.Run.RunModels.Add(new RunModel()),"extra run hook");
+        Block(Water(),s=>s.Run.RunModels.Add(new DreadRunModel()),"duplicate Dread model");
+        Block(Water(),s=>s.Run.RunModels.Clear(),"no Dread model");
+        Block(Water(),s=>s.P.Relics.Add(new PenNib{Owner=s.P}),"unknown relic multiplier");
+        Block(Water(),s=>s.Menu.Choices.Clear(),"no actual card menu");
+        Block(Water(),s=>CombatReadout.During=()=>PilotGuard.Watch.Ticket=new Decision(),"ticket changed");
+        Block(Water(),s=>CombatReadout.During=()=>s.Battle.Dominion=null,"stale domain at refresh");
+        Block(Water(),s=>CombatManager.Instance.IsAboutToLose=true,"terminal read");
+        Block(Water(),s=>s.Strike.Extra="unmodelled","non-native extra");
+        var unknown=New(new QueenDominion());
+        check(unknown.Read() is {Complete:false,Dominion:""} && unknown.UI.DreadChecks==0,
+            "unsupported domain cannot invoke the local adaptive allowance");
+        var slip=New(new VantomDominion());
+        slip.Left.Powers.Add(new SlipperyPower{Owner=slip.Left,Amount=2});
+        slip.Live=slip.Live with{Slippery=true};
+        var hit=slip.Read();
+        check(hit is {Complete:true,Dominion:nameof(VantomDominion)} && hit.Enemies[0].Slippery==2 &&
+            hit.Enemies[1].Slippery==0,"no invented layers on an enemy that has spent them");
+        Block(slip,s=>s.Left.Powers.Clear(),"all slip layers missing");
+        var slow=Sloth();ModFacts.Limit=1;
+        check(slow.Read() is {Complete:true,Dominion:nameof(KnowledgeDemonDominion),CardLimit:1,Hit.DreadLimit:2},
+            "remaining count uses stricter of relic and Sloth");
+        check(Sloth().Read() is {Complete:true,CardLimit:2},"Sloth usage counted once");
+        Block(Sloth(),s=>s.P.Creature.Powers[0].DisplayAmount=3,"stale Sloth counter");
+        Block(Sloth(),s=>s.P.Creature.Powers[0].DisplayAmount=-1,"invalid Sloth usage");
+        Block(Sloth(),s=>s.P.Creature.Powers.Add(new AmnesiaPower{Owner=s.P.Creature,Amount=1}),"amnesia branch");
+        Block(Sloth(),s=>s.P.Creature.Powers.Clear(),"missing Sloth");
+        check(Hunger().Read() is {Complete:true,Dominion:nameof(InsatiableDominion),Hit.EndDamage:4,Hit.EndLoss:0},
+            "read visible blockable damage instead of deriving it from turn number");
+        Block(Hunger(),s=>s.P.Creature.Powers[0].DisplayAmount=7,"hunger display mismatch");
+        Block(Hunger(),s=>s.P.Creature.Powers[0].Ready(null),"uninitialized damage");
+        Block(Hunger(),s=>s.P.Creature.Powers[0].Ready(new(){{"Damage",new OtherDamage(4)}}),"substituted damage binding");
+        Block(Hunger(),s=>s.P.Creature.Powers[0].Ready(new(){{"Damage",new DamageVar(4.5m)}}),"fractional damage");
+        Block(Hunger(),s=>s.Live=s.Live with{EndLoss=4,EndDamage=0},"incorrect shield bypass");
+        check(Held(false).Read() is {Complete:true,Dominion:nameof(AeonglassDominion),Hit.EndDamage:5,Hit.EndLoss:0},
+            "Wither in a real holder and the native effect");
+        check(Held(true).Read() is {Complete:true,Dominion:nameof(SoulFyshDominion),Hit.EndLoss:3,Hit.EndDamage:0},
+            "Beckon uses piercing HP loss");
+        Block(Held(false),s=>s.P.Creature.Powers.Clear(),"Wither without matching power");
+        Block(Held(false),s=>s.Visible.ActiveHolders[^1].Waiting=true,"withering card already queued");
+        Block(Held(false),s=>s.P.PlayerCombatState.Hand.Cards[^1].Data.Damage.Props=ValueProp.Move,
+            "unverified scaling on end damage");
+        Block(Held(true),s=>s.Visible.ActiveHolders[^1].Visible=false,"not an observable held effect");
+        Block(Held(true),s=>s.P.PlayerCombatState.Hand.Cards[^1].HasTurnEndInHandEffect=false,"disabled end effect");
+        Block(Held(true),s=>s.P.PlayerCombatState.Hand.Cards[^1].Extra="extra","modified status effect");
+        Block(Held(true),s=>s.Menu.Choices.Add(new(ActionKind.PlayCard,s.P.PlayerCombatState.Hand.Cards[^1])),
+            "an offered unsupported removal must not be treated as a fixed cost");
+        var ordinary=new Scene();
+        ordinary.P.Creature.Powers.Add(new SlothPower{Owner=ordinary.P.Creature,Amount=4});
+        check(ordinary.Read() is {Complete:false,Dominion:""} && ordinary.UI.DreadChecks==0,
+            "standard still rejects Dread-only powers");
     }
 }
