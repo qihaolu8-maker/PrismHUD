@@ -51,6 +51,8 @@ internal static partial class AdvisorCompat
     internal static bool IsBoss {get;private set;}
     internal static bool NeowFiltered {get;private set;}
     internal static EventSafety Events {get;private set;}
+    static readonly CampGate camp=new();
+    internal static string CampNote=>camp.Note;
     static IScreenContext Current => ActiveScreenContext.Instance?.GetCurrentScreen();
 
     internal static void Install(Bridge bridge,Assembly advisor)
@@ -68,6 +70,8 @@ internal static partial class AdvisorCompat
             // Install the stop gates before enabling the extra encoder.
             Hooks.Patch(Target("RunPilot","Navigate"),prefix:Patch(nameof(AllowNavigation)));
             Hooks.Patch(Target("RunPilot","Apply"),prefix:Patch(nameof(AllowAction)));
+            Hooks.Patch(AccessTools.DeclaredMethod(typeof(RunManager),nameof(RunManager.Proceed),Type.EmptyTypes),
+                prefix:Patch(nameof(AllowProceed)));
             Hooks.Patch(Target("Screens","ReadForModel"),prefix:Patch(nameof(BeforeRead)),
                 postfix:Patch(nameof(AfterRead)),finalizer:Patch(nameof(RecoverRead)));
             Hooks.Patch(Target("Controller","Error"),prefix:Patch(nameof(OnFailure)));
@@ -187,6 +191,8 @@ internal static partial class AdvisorCompat
     {
         var screen=Current;
         Enter(screen);
+        if(!ui.FullActive || screen is not (NRestSiteRoom or MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen))
+            camp.Clear();
         if(!Blitz(screen))
         {
             Shop=null;
@@ -309,6 +315,7 @@ internal static partial class AdvisorCompat
                 ui.Stats.Issue("物品限制校验",ex);
             }
         }
+        if(__result!=null && !CampReady(__0,__result,null))__result=null;
         if(__result!=null && !PilotGuard.FilterReserved(__0,__result))__result=null;
         if(CandleGuard.Filter(__0,__result)){
             bool manual=CandleGuard.NeedsReview(__result);
@@ -397,6 +404,43 @@ internal static partial class AdvisorCompat
         }
     }
 
+    static bool AllowProceed(RunManager __instance)
+    {
+        // Only own the single-player F7 path. This is not a global change to
+        // the proceed button, SpeedX settings, or a user's normal map input.
+        if(ui==null || !ReferenceEquals(__instance,RunManager.Instance) ||
+           __instance.NetService?.Type!=MegaCrit.Sts2.Core.Multiplayer.Game.NetGameType.Singleplayer ||
+           __instance.IsCleaningUp || !__instance.IsInProgress || !ui.FullActive ||
+           RunSession.State is not {Players.Count:1} run)return true;
+        if(camp.LateProceed(run,__instance.IsChangingRooms ||
+            MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen.Instance?.IsTraveling==true,Time.GetTicksMsec())){
+            Godot.GD.Print("[PrismHUD] F7 ignored delayed Proceed during room transition");
+            return false;
+        }
+        if(run.CurrentRoom is not RestSiteRoom)return true;
+        try{
+            return RunSession.TrySoloPlayer(run) is { } p && CampGate.Receipt(p)!=null;
+        }catch(Exception e){
+            PilotGuard.Halt("营火结算记录未核实，请手动处理");
+            ui.Stats.Issue("营火前进核验",e);
+            return false;
+        }
+    }
+
+    static bool CampReady(Player player,Decision menu,Choice submit)
+    {
+        if(menu.Kind is not (DecisionKind.RestSite or DecisionKind.Map) || !ui.FullActive)return true;
+        try{
+            if(camp.Check(player,Current,menu,submit,Time.GetTicksMsec()))return true;
+            if(camp.Pause)PilotGuard.Halt(camp.Note+"，请手动处理");
+            return false;
+        }catch(Exception e){
+            PilotGuard.Halt("无法核实营火操作，已暂停前进");
+            ui.Stats.Issue("核对营火记录",e);
+            return false;
+        }
+    }
+
     static bool AllowAction(Player __0,Decision __1,int __2)
     {
         var screen=Current;
@@ -405,6 +449,10 @@ internal static partial class AdvisorCompat
         if(BloomPaused || __1==null || (uint)__2>=(uint)__1.Choices.Count ||
            !PilotGuard.CheckOption(__0,__1.Choices[__2]))return false;
         var selected=__1.Choices[__2];
+        if(!CampReady(__0,__1,selected))return false;
+        if(__1.Kind==DecisionKind.Map && selected.Kind==ActionKind.MapMove && ui.FullActive &&
+           RunSession.State is { } run && ReferenceEquals(__0,RunSession.TrySoloPlayer(run)))
+            camp.Depart(run,Time.GetTicksMsec());
         if(ItemRules.Pickup(selected) || ItemRules.MakeSpace(selected,__1.Kind) ||
             selected is {Kind:ActionKind.UsePotion,A:MegaCrit.Sts2.Core.Models.Potions.FoulPotion}){
             try{

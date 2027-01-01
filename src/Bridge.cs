@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("4.3.0.0")]
+[assembly: AssemblyVersion("5.0.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -437,6 +437,7 @@ internal sealed partial class Bridge
         ShowWin=(bool)Value(settings,"ShowWinEstimate");
         Win=ShowWin ? (double?)Value(controller,"displayedWin") : null;
         Paused=pause.Visible?pause.Text:"";
+        if(Paused.Length==0 && AdvisorCompat.CampNote.Length>0)Paused=AdvisorCompat.CampNote;
         if(Paused.Length==0 && HandoffStatus.Length>0)Paused=HandoffStatus;
         if(PilotGuard.Watch.Recovering)Paused="正在重新读取界面 · 未提交动作";
         if(Bloom!=null)Paused=Bloom.Reason;

@@ -16,6 +16,10 @@ using Sts2Headless;
 using PrismHUD;
 
 namespace Godot { public static class Time {public static ulong Now=1; public static ulong GetTicksMsec()=>Now;} }
+namespace MegaCrit.Sts2.Core.Multiplayer.Game {
+    public enum NetGameType {Singleplayer,Client}
+    public class Net {public NetGameType Type;}
+}
 namespace MegaCrit.Sts2.Core.Nodes.Rooms {public class NCombatRoom{}}
 namespace MegaCrit.Sts2.Core.Rooms {
     public class CombatRoom { public CombatState CombatState=new();public Item Encounter=new("Falls"); }
@@ -23,6 +27,7 @@ namespace MegaCrit.Sts2.Core.Rooms {
 namespace MegaCrit.Sts2.Core.Runs {
     public class RunManager {
         public static RunManager Instance=new();
+        public MegaCrit.Sts2.Core.Multiplayer.Game.Net NetService=new();
         public bool IsSingleplayerOrFakeMultiplayer=true;
         readonly long _startTime=100;
         public long Stamp=>_startTime;
@@ -46,11 +51,12 @@ namespace MegaCrit.Sts2.Core.Models {
         public bool HasStarCostX,ExhaustOnNextPlay,ShouldRetainThisTurn;
         public Item Affliction;
         public int GetStarCostWithModifiers()=>Stars;
-        public string Title=>Id.Entry;
+        public new string Title=>ThrowTitle?throw new Exception("missing local text"):Display??Id.Entry;
     }
 }
 namespace MegaCrit.Sts2.Core.Entities.Creatures {
     public class Creature {
+        public string Name=>"训练目标";
         public Item Monster;public uint? CombatId;public int Block,CurrentHp=60,MaxHp=91;
         public bool IsAlive=true,IsHittable=true;public bool IsEnemy=>Monster!=null;
         public CombatState CombatState;public List<Item> Powers=new();
@@ -85,23 +91,27 @@ namespace MegaCrit.Sts2.Core.Combat {
     public record Play(Player Player,CardModel Card,Creature Target=null,bool IsAutoPlay=false,bool IsFirstInSeries=true,int Energy=1,int Stars=0){
         public (int EnergySpent,int StarsSpent) Resources=>(Energy,Stars);
     }
-    public class CombatState {public List<Player> Players=new();public List<Creature> Enemies=new(),Allies=new();}
+    public class CombatState {public Game RunState=RunSession.State;public List<Player> Players=new();public List<Creature> Enemies=new(),Allies=new();}
 }
 namespace Sts2Headless {
     public enum DecisionKind{Combat,Event}
     public enum ActionKind{PlayCard,EndTurn,UsePotion,DiscardPotion}
     public record Choice(ActionKind Kind,object A=null,object B=null);
     public record Decision(DecisionKind Kind,List<Choice> Choices);
-    public static class RunSession {public static Game State=new();public static Player TryAdvicePlayer(Game g)=>g.P;}
+    public static class RunSession {public static Game State=new();public static Player TryAdvicePlayer(Game g)=>g.P;public static Player TrySoloPlayer(Game g)=>g.P;}
 }
 namespace PrismHUD {
     public class Item(string entry){
+        public string Display;public bool ThrowTitle;
+        public Item Title=>this;
+        public string GetFormattedText()=>Display??Entry;
         public Item Id=>this;public string Entry=entry;public int Amount=1;
         public bool IsMelted,ShowCounter;
         public int DisplayAmount,Status,StackCount;
     }
     internal static class ModFacts {public static string EnchantmentKey(CardModel card)=>card.Enchants;}
     public class Game {
+        public List<Player> Players=>[P];
         public Player P;public Game Rng=>this;public ulong Seed=1801;
         public int CurrentActIndex=0,TotalFloor=17;
         public (int col,int row)? CurrentMapCoord=(1,4);public object CurrentRoom;
@@ -459,6 +469,65 @@ namespace PrismHUD {
             boundary.Enter(identity,4);
             Check(boundary.Avoid(forced,"fork",mixed,out _)?.SetEquals([a,other])==true &&
                 boundary.Avoid(full,"fork",mixed,out _)==null,"last reachable index and exact step cap");
+
+            // Reports are projections of history, not of the filtered menu.
+            b=new Bridge();Start();strike.Display="快速打击";
+            Read(A(),C(),B(),potion,end);
+            Check(b.ReadAttemptDiff()==null,"no action from a recommendation alone");
+            Played(new(p,block,IsAutoPlay:true));
+            Played(new(p,strike,left));
+            Played(new(p,strike,left,IsFirstInSeries:false));
+            Check(b.ReadAttemptDiff()==null && b.played.Count==0,"view cannot consume a pending history entry");
+            Read(A(),C(),B(),potion,end);
+            var bottleModel=new Item("POTION_ID"){Display="火焰药水"};
+            p.PlayerCombatState.TurnNumber=2;Read(A(),B(),potion,end);
+            history.Add(new PotionUsedEntry{Actor=p.Creature,Potion=bottleModel,Target=right});
+            Read(A(),B(),end);
+            var firstRun=b.ReadAttemptDiff();
+            Check(firstRun is {Matched:false,Pending:false,Rows.Length:2} &&
+                firstRun.Rows[0].Current is {Name:"快速打击",Turn:1,Energy:1} &&
+                firstRun.Rows[1].Current is {Name:"火焰药水",Potion:true,Turn:2},"actual player actions in order");
+            Check(firstRun.Rows[0].Current.Target=="训练目标 · 位1" &&
+                firstRun.Rows[1].Current.Target=="训练目标 · 位2","stable target slots");
+            strike.Display="事后改名";bottleModel.Display="事后改名";
+            Risk();
+            var armed=b.rematch.PendingTicket;var beforeHistory=b.historyIndex;
+            PilotGuard.InSettings=true;
+            var open=b.ReadAttemptDiff();
+            Check(open is {Pending:true,Matched:false,FirstDifference:0} && open.Rows[0].Previous==null &&
+                open.Rows[0].Current.Name=="快速打击" && open.Rows[1].Current.Name=="火焰药水","frozen names before restart");
+            Check(ReferenceEquals(b.rematch.PendingTicket,armed) && b.historyIndex==beforeHistory &&
+                b.rematch.Attempts==0 && b.played.Count==2,"opening a page cannot arm, clear or confirm");
+            PilotGuard.InSettings=false;
+            Start();Check(b.ReadAttemptDiff()==null,"new battle must first match");
+            left.CombatId=99;right.CombatId=100;strike.Display="快速打击";
+            Read(A(),C(),B(),potion,end);
+            var restarted=b.ReadAttemptDiff();
+            Check(restarted is {Matched:true,Pending:false,FirstDifference:0,Rows.Length:2} &&
+                restarted.Rows.All(r=>r.Current==null && r.Change=="尚未执行"),"no unexecuted follow-up as current");
+            Check(ReferenceEquals(b.rematch.MatchedTicket,armed) && b.rematch.Attempts==1,"report is not a new retry");
+            Played(new(p,strike,left));Read(A(),C(),B(),potion,end);
+            Check(b.ReadAttemptDiff().FirstDifference==0,"renumbered combat ID is the same target");
+            p.PlayerCombatState.TurnNumber=2;Read(A(),B(),potion,end);
+            history.Add(new PotionUsedEntry{Actor=p.Creature,Potion=bottleModel,Target=left});
+            Read(A(),B(),end);var compared=b.ReadAttemptDiff();
+            Check(compared.FirstDifference==2 && compared.Rows[1].Change=="仅换目标" &&
+                compared.Rows[1].Previous.Name=="火焰药水","changed potion target, old names retained");
+            Risk();Check(b.ReadAttemptDiff() is {Matched:true,Pending:true},"new lethal record and previous coexist");
+            Start();Read(A(),C(),B(),potion,end);
+            Check(b.ReadAttemptDiff().Rows[1].Previous.Name=="事后改名","use immediately previous, not best historical");
+            RunSession.State.Seed++;Check(b.ReadAttemptDiff()==null,"different run does not inherit");
+            RunSession.State.Seed--;
+            RunSession.State.TotalFloor++;Check(b.ReadAttemptDiff()==null,"floor mismatch");RunSession.State.TotalFloor--;
+            PilotGuard.Moving=true;Check(b.ReadAttemptDiff()==null,"no stale report during transitions");PilotGuard.Moving=false;
+            PilotGuard.InSettings=true;Check(b.ReadAttemptDiff()?.Matched==true,"report remains visible in a paused panel");
+            PilotGuard.InSettings=false;
+            Start();Read(A(),C(),B(),end);Check(b.ReadAttemptDiff()==null,"ordinary room without pending risk");
+            strike.ThrowTitle=true;Played(new(p,strike,left));Read(A(),B(),end);
+            Check(b.ReadAttemptDiff()?.Rows[0].Current.Name=="ID: 打击" && b.rematch.Active,
+                "bad localization cannot disable rerouting");
+            history[0]=new CardPlayStartedEntry(new Play(p,block));
+            Check(b.ReadAttemptDiff()==null,"replaced history rejected before next read");
             return count;
         }
     }

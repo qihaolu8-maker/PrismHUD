@@ -64,9 +64,12 @@ internal sealed partial class View
     }
     void FieldPage()
     {
-        float span=(W-32-6*(fieldNames.Length-1))/fieldNames.Length;
+        bool compactNav=W<450;
+        int count=fieldNames.Length+(compactNav?1:0);
+        float span=(W-32-6*(count-1))/count;
         for(int i=0;i<fieldNames.Length;i++)
-            Chip(FieldId(i),new R(16+i*(span+6),111,span,35),fieldNames[i],fieldTab==i);
+            Chip(FieldId(i),new R(16+i*(span+6),111,span,35),compactNav?fieldNames[i][..2]:fieldNames[i],fieldTab==i,fieldNames[i]);
+        if(compactNav)Chip(310,new R(W-16-span,111,span,35),"指挥",false,"战术指挥台",Amber);
         if(fieldTab==0)TurnPage();
         if(fieldTab==1)RoutePage();
         if(fieldTab==2)ReviewPage();

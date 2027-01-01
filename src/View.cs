@@ -14,7 +14,7 @@ internal sealed partial class View
     // A temporary shop rail must never overwrite the user's resized panel.
     float preferredWidth=368,railWidth;
     bool rail=>railWidth>0 && b.Shop!=null && !settingsOpen && !strip;
-    float W { get=>nativeSettings?(page is Page.Expedition or Page.Mods?636:page==Page.Study?612:page is Page.Suite or Page.Monitor or Page.Versions?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
+    float W { get=>nativeSettings?(page==Page.Compass?660:page is Page.Expedition or Page.Mods?636:page==Page.Study?612:page is Page.Suite or Page.Monitor or Page.Versions?566:page==Page.Deck?532:page is Page.Display or Page.Appearance?486:428):rail?railWidth:preferredWidth; set{preferredWidth=value;railWidth=0;} }
     bool nativeLayout=true;
     bool nativeSettings=>b.FusionActive&&settingsOpen&&page!=Page.Hub;
     static readonly Color White=new("F1FBFF"), Muted=new("A5C0CF"), Edge=new("315361");
@@ -111,6 +111,7 @@ internal sealed partial class View
         }
         if(page==Page.Suite)RefreshSuite(now);
         b.UpdateField(now,page==Page.Study);
+        UpdateCompass(now);
         UpdatePlanning(now);
         if(TryPresentFusion(now))return;
         Surface.Visible=true;

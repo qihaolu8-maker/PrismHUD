@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -27,6 +28,11 @@ internal sealed partial class Bridge
     readonly RematchPlan rematch=new();
     Decision rerouted;
     readonly List<ReplayMove> played=new();
+    // Text snapshots stay separate from ReplayMove equality and branch keys.
+    // Only the actual history reader appends them, never a recommended action.
+    readonly record struct MoveText(string Name,string Target);
+    readonly List<MoveText> moveText=new();
+    MoveText[] matchedText=[];
     readonly HashSet<ReplayMove> alternatives=new();
     readonly List<(WeakReference<Creature> Actor,string Slot)> targets=new();
     readonly StringBuilder battleKey=new();
@@ -74,6 +80,27 @@ internal sealed partial class Bridge
         return snapshot.Move;
     }
 
+    static string DisplayText(Func<string> get,string id)
+    {
+        // Optional localization must not interrupt the existing retry mask.
+        try{return AttemptDiff.Caption(Clean(get()).Replace('\r',' ').Replace('\n',' ').Trim(),id);}
+        catch(Exception){return AttemptDiff.Caption(null,id);}
+    }
+
+    void NoteActual(Player owner,Creature target,Func<string> title)
+    {
+        var move=played[^1];
+        string name=DisplayText(title,move.Card);
+        string label=ReferenceEquals(target,owner.Creature)?"自身":"";
+        int split=move.Target.LastIndexOf('#');
+        if(split>=0 && int.TryParse(move.Target.AsSpan(split+1),out int index)){
+            // The number is the stable observed slot (one-based), *not*
+            // the live combat ID, which can differ between two reloads.
+            label=DisplayText(()=>target.Name,move.Target[..split])+" · 位"+(index+1);
+        }
+        moveText.Add(new(name,label));
+    }
+
     bool ReadPlays(Player p)
     {
         // Entries is the chronological list in v0.115.0. Validate the last
@@ -87,6 +114,7 @@ internal sealed partial class Bridge
             if(entry is PotionUsedEntry potion && ReferenceEquals(entry.Actor,p.Creature)){
                 if(potion.Potion==null || played.Count>=RematchPlan.MaxSteps)return false;
                 played.Add(new(potion.Potion.Id.Entry,0,Slot(potion.Target),Turn:observedTurn,Potion:true));
+                NoteActual(p,potion.Target,()=>potion.Potion.Title.GetFormattedText());
             }else if(entry is CardPlayStartedEntry started){
                 var play=started.CardPlay;
                 if(!ReferenceEquals(play.Player,p) || play.IsAutoPlay || !play.IsFirstInSeries)continue;
@@ -94,6 +122,7 @@ internal sealed partial class Bridge
                    !snapshots.TryGetValue(play.Card,out var seen) || seen.Frame!=sequence)return false;
                 var spent=play.Resources;
                 played.Add(seen.Move with{Target=Slot(play.Target),Energy=spent.EnergySpent,Stars=spent.StarsSpent});
+                NoteActual(p,play.Target,()=>play.Card.Title);
             }
         }
         if(historyTail==null)historyTail=new(entries[^1]);
@@ -146,6 +175,7 @@ internal sealed partial class Bridge
     void ResetObserved()
     {
         rerouted=null;
+        moveText.Clear();matchedText=[];
         played.Clear();snapshots.Clear();targets.Clear();alternatives.Clear();verifiedCards.Clear();
         historyIndex=observedTurn=retryTurn=0;historyTail=null;retryNote="";retryUntil=0;
     }
@@ -193,7 +223,9 @@ internal sealed partial class Bridge
             int turn=player.PlayerCombatState.TurnNumber;
             ulong now=Time.GetTicksMsec();
             bool entering=battle==null || !battle.TryGetTarget(out var current) || !ReferenceEquals(current,state);
+            MoveText[] last=null;
             if(entering){
+                if(rematch.Armed)last=moveText.ToArray();
                 battle=new(state);ResetObserved();
             }else if(!rematch.Active)return;
             string visible=ReadPlays(player)?VisibleState(player,state):null;
@@ -212,8 +244,10 @@ internal sealed partial class Bridge
                         player.Character.Id.Entry,room.Encounter.Id.Entry,visible);
                 }
                 var start=rematch.Enter(key,now);
-                if(start==RetryStart.Matched)
+                if(start==RetryStart.Matched){
+                    matchedText=last;
                     Stats.Log($"换线 · 已试 {rematch.Attempts} 条 · 最远 {rematch.Furthest} 回合（溢伤 {rematch.BestOverkill}）");
+                }
                 else if(start==RetryStart.OpeningChanged)RetryNotice("换线 · 开局不同，不沿用旧路线",turn,now);
                 else if(start==RetryStart.Expired)RetryNotice("换线 · 记录已过期，按新开局计算",turn,now);
             }
@@ -264,6 +298,41 @@ internal sealed partial class Bridge
                 if(skip.Contains(verifiedCards[i].Move))d.Choices.RemoveAt(verifiedCards[i].Index);
             rerouted=d;
         }catch(Exception e){RetryFault(e);}
+    }
+
+    static AttemptFact DiffFact(ReplayMove move,MoveText text)=>new(move.Card,move.Upgrade,move.Target,move.Effects,
+        new(move.Turn,text.Name,text.Target,move.Potion,move.Energy,move.Stars));
+
+    // Opening this panel can pause control. Do not call ReadPlays, VisibleState
+    // or any method that consumes a turn, branch, pending ticket or history entry.
+    internal AttemptDiff ReadAttemptDiff()
+    {
+        try{
+            if(PilotGuard.Moving || rematch.Opening is not FightKey key ||
+               RunManager.Instance is not {NetService.Type:NetGameType.Singleplayer} manager ||
+               RunSession.State is not {Players.Count:1,CurrentRoom:CombatRoom room} run ||
+               room.CombatState is not {Players.Count:1} state || battle==null ||
+               !battle.TryGetTarget(out var active) || !ReferenceEquals(active,state) ||
+               !ReferenceEquals(state.RunState,run) || RunSession.TrySoloPlayer(run) is not { } player ||
+               !ReferenceEquals(run.Players[0],player) || !ReferenceEquals(state.Players[0],player) ||
+               !ReferenceEquals(player.Creature.CombatState,state) || player.PlayerCombatState==null ||
+               RunStarted?.GetValue(manager) is not long stamp || key.Started!=stamp || key.Seed!=run.Rng.Seed ||
+               key.Floor!=run.TotalFloor || key.Act!=run.CurrentActIndex || run.CurrentMapCoord is not { } tile ||
+               tile.col!=key.Col || tile.row!=key.Row || key.Hero!=player.Character.Id.Entry ||
+               key.Encounter!=room.Encounter.Id.Entry || CombatManager.Instance is not
+                   {IsInProgress:true,IsOverOrEnding:false} combat ||
+               combat.History.Entries is not IReadOnlyList<CombatHistoryEntry> entries ||
+               historyIndex!=entries.Count || historyIndex>0 && (!historyTail.TryGetTarget(out var tail) ||
+                   !ReferenceEquals(entries[^1],tail)))return null;
+            var previous=rematch.MatchedPlays;
+            if(previous.Length!=matchedText.Length || played.Count!=moveText.Count)return null;
+            var before=new AttemptFact[previous.Length];
+            var current=new AttemptFact[played.Count];
+            for(int i=0;i<before.Length;i++)before[i]=DiffFact(previous[i],matchedText[i]);
+            for(int i=0;i<current.Length;i++)current[i]=DiffFact(played[i],moveText[i]);
+            bool pending=rematch.PendingMatches(player.PlayerCombatState.TurnNumber,played,Time.GetTicksMsec());
+            return AttemptDiff.Compare(before,current,pending);
+        }catch(Exception e){Stats.Issue("换线对照暂不可用",e);return null;}
     }
 
     string RetryCaption(ulong now)

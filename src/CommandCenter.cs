@@ -6,11 +6,12 @@ namespace PrismHUD;
 
 internal sealed partial class View
 {
-    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition,Versions,Mods }
+    enum Page { Home,Drive,Display,Monitor,Deck,Hub,Appearance,Study,Suite,Expedition,Versions,Mods,Compass }
     Page page;
     readonly Dictionary<int,Rect2> areas=new();
     readonly Dictionary<int,string> hints=new();
     static readonly string[] Pages={"接管策略","显示设置","运行监控","牌组雷达","全局运营"};
+    static readonly string[] ShortPages={"接管","显示","监控","牌组","运营"};
     static readonly string[] DockNames={"智能避让","固定位置","极简条"};
     static readonly (int Id,string Name)[] Toggles={
         (50,"战况预测"),(51,"卡牌强提示"),(52,"结束回合强提示"),(53,"目标高光与箭头"),(54,"商店购买提示"),
@@ -40,7 +41,7 @@ internal sealed partial class View
         "只保留小浮标，目标箭头、危险警告与占卜范围仍可见。"};
     static readonly string[] GlowLevels={"柔和","标准","明亮"};
     static readonly string[] GlowRates={"静止","慢速","标准","快速"};
-    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition or Page.Appearance=>814,Page.Monitor or Page.Mods=>816,Page.Versions=>676,_=>542};
+    float CenterHeight=>page switch{Page.Drive=>827,Page.Display=>806,Page.Deck or Page.Study=>750,Page.Suite or Page.Expedition or Page.Appearance=>814,Page.Monitor or Page.Mods=>816,Page.Versions=>676,Page.Compass=>790,_=>542};
     float bottomY=>CenterHeight-56;
     ActionStamp shownAction,pressedAction;
     bool settingsOpen=>page!=Page.Home;
@@ -133,6 +134,7 @@ internal sealed partial class View
 
     internal void Suspend()
     {
+        if(page==Page.Compass)ClearCompass();
         b.DropCompatibility();
         CloseMeterEditor();
         counter.Hide();
@@ -155,6 +157,7 @@ internal sealed partial class View
 
     void ShowPage(Page target)
     {
+        if(page==Page.Compass || target==Page.Compass)ClearCompass();
         if(page==Page.Mods && target!=page)b.DropCompatibility();
         if(page==Page.Suite && target!=Page.Suite)CloseMeterEditor();
         if(target==Page.Expedition && page!=target)operationsTab=-1;
@@ -187,6 +190,8 @@ internal sealed partial class View
 
     void Activate(int id)
     {
+        if(id==310 && settingsOpen){OpenCompass();return;}
+        if(page==Page.Compass && id is >=311 and <=371){CompassPress(id);return;}
         if(id==280 && (page==Page.Monitor || page==Page.Study && fieldTab==4)){EnterMods();return;}
         if(page==Page.Mods && id is 2 or 13 or >=281 and <=308){ModPress(id);return;}
         if(id==250 && page==Page.Monitor){ShowPage(Page.Versions);return;}
@@ -284,14 +289,16 @@ internal sealed partial class View
     void DrawCenter()
     {
         areas.Clear();hints.Clear();
-        float top=Math.Min(105,(W-272)/2);
+        bool showCompass=W>=450;
+        float top=Math.Min(105,(W-272)/(showCompass?3:2));
         Chip(118,new Rect2(151,11,top,31),top<67?"复盘":"推演复盘",page==Page.Study,"回合推演、路线规划和对局复盘。");
         Chip(148,new Rect2(156+top,11,top,31),top<67?"联动":"模组联动",page==Page.Suite,"本场伤害、游戏加速和手动重启房间。");
+        if(showCompass)Chip(310,new Rect2(161+2*top,11,top,31),"指挥台",page==Page.Compass,"打法对比、实际换线和接管诊断。",Amber);
         float tabWidth=(W-56)/5;
         for(int i=0;i<Pages.Length;i++)
-            Chip(i switch {3=>14,4=>162,_=>i+10},new Rect2(16+i*(tabWidth+6),61,tabWidth,35),Pages[i],
+            Chip(i switch {3=>14,4=>162,_=>i+10},new Rect2(16+i*(tabWidth+6),61,tabWidth,35),W<405?ShortPages[i]:Pages[i],
                 i==4?page==Page.Expedition:(int)page==i+1||page==Page.Appearance&&i==1||
-                    (page is Page.Versions or Page.Mods)&&i==2);
+                    (page is Page.Versions or Page.Mods)&&i==2,Pages[i]);
         if(page==Page.Drive)DrivePage();
         if(page==Page.Display)DisplayPage();
         if(page==Page.Appearance)AppearancePage();
@@ -300,6 +307,7 @@ internal sealed partial class View
         if(page==Page.Versions)VersionsPage();
         if(page==Page.Deck)DeckPage();
         if(page==Page.Study)FieldPage();
+        if(page==Page.Compass)DrawCompass();
         if(page==Page.Suite)DrawSuite();
         if(page==Page.Expedition)DrawOperations();
         Chip(13,new Rect2(16,bottomY,W-32,39),page==Page.Appearance?"返回显示设置":page==Page.Mods&&modReturn==Page.Study?"返回自适应":

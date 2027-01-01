@@ -3,6 +3,64 @@ using System.Collections.Generic;
 
 namespace PrismHUD;
 
+internal sealed record StyleRoute(string Style,TurnLine Line,int EquivalentTo=-1)
+{
+    // Verified describes the inputs, not the future combat result.
+    internal bool Verified=>Line.Verified;
+    internal bool Survives=>Line.Remaining>0;
+    internal string Status=>!Survives?"仍有致命风险":Verified?"基础值已核对":"仅为估算";
+}
+
+// A value-only, display-only result. Reading a different opening does not run
+// another search or expose the automatic retry selection API.
+internal sealed class StyleComparison
+{
+    static readonly string[] styles={"稳血","抢攻","留药"};
+    readonly TurnLine[][] openings;
+    readonly TurnLine[] overall;
+    internal int Count=>openings.Length;
+    internal int Seen {get;}
+    internal int Checks {get;}
+    internal int Depth {get;}
+    internal bool Truncated {get;}
+    internal string Status {get;}
+    internal HandStep[] Openings=>Array.ConvertAll(openings,row=>row[0].Steps[0]);
+
+    internal StyleComparison(BranchSearch search,TurnLine[][] lines,TurnLine[] winners)
+    {
+        openings=lines;overall=winners;
+        Seen=search.Seen;Checks=search.Checks;Depth=search.Depth;
+        Truncated=search.Truncated;Status=search.Status;
+        if(Count>0 && overall[0].Remaining==0)
+            Status=Truncated?"搜索已截断 · 暂未找到生存路线":"已比较路线均有致命风险";
+    }
+
+    // Bind by the current decision index, not a card name, slot or array
+    // offset. In particular, an expired index must not return global winners.
+    internal StyleRoute[] Lines(int? choiceIndex=null)
+    {
+        if(Count==0)return [];
+        var chosen=overall;
+        if(choiceIndex.HasValue){
+            chosen=Array.Find(openings,row=>row[0].Steps[0].ChoiceIndex==choiceIndex.Value);
+            if(chosen==null)return [];
+        }
+        var output=new StyleRoute[styles.Length];
+        for(int i=0;i<output.Length;i++){
+            var line=chosen[i];
+            int equivalent=-1;
+            for(int j=0;j<i;j++){
+                // Equal aggregate damage alone cannot conflate a different
+                // enemy, bottle, physical card, or ordering.
+                if(!line.Steps.AsSpan().SequenceEqual(chosen[j].Steps))continue;
+                equivalent=j;break;
+            }
+            output[i]=new(styles[i],line with{Steps=(HandStep[])line.Steps.Clone()},equivalent);
+        }
+        return output;
+    }
+}
+
 // Preview values only. No game objects, action delegates, draws or RNG.
 // A line describes a continuation of one observed first move. It is never
 // a queue: the owner must re-read and re-validate after every actual move.
@@ -80,7 +138,59 @@ internal sealed class BranchSearch
 
     readonly record struct State(ulong Cards,ulong Bottles,ulong Rows,int HP,int Block,Score Value);
 
-    internal static BranchSearch Build(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth=MaxDepth)
+    static TurnLine Materialize(State state,HandStep[] path)
+    {
+        var s=state.Value;
+        return new TurnLine(path[..s.Length],s.Cost,s.Stars,state.Block,s.Damage,s.Loss,s.Reached){
+            Remaining=s.Remaining,Potions=s.Potions,Verified=s.Verified};
+    }
+
+    // Optional two extra frontiers. The original Score is already the
+    // health-first objective. Never prune a branch using a style preference.
+    sealed class Styles
+    {
+        readonly List<TurnLine[]> roots=new();
+        readonly TurnLine[] winners=new TurnLine[3];
+        readonly HandStep[] attackPath=new HandStep[MaxDepth],savePath=new HandStep[MaxDepth];
+        State attack,save;
+
+        static bool Better(Score candidate,Score best,int style){
+            if(best.Length==0)return true;
+            if((candidate.Remaining>0)!=(best.Remaining>0))return candidate.Remaining>0;
+            if(style==1 && candidate.Damage!=best.Damage)return candidate.Damage>best.Damage;
+            if(style==2 && candidate.Potions!=best.Potions)return candidate.Potions<best.Potions;
+            return candidate.CompareTo(best)>0;
+        }
+
+        internal void Observe(State next,HandStep[] path){
+            if(Better(next.Value,attack.Value,1)){
+                attack=next;Array.Copy(path,attackPath,next.Value.Length);
+            }
+            if(Better(next.Value,save.Value,2)){
+                save=next;Array.Copy(path,savePath,next.Value.Length);
+            }
+        }
+
+        internal void FinishRoot(TurnLine health){
+            TurnLine[] lines=[health,Materialize(attack,attackPath),Materialize(save,savePath)];
+            roots.Add(lines);
+            for(int i=0;i<lines.Length;i++)
+                if(winners[i]==null || Better(Score.Of(lines[i]),Score.Of(winners[i]),i))winners[i]=lines[i];
+            attack=save=default;
+        }
+        internal StyleComparison Result(BranchSearch search)=>new(search,roots.ToArray(),winners);
+    }
+
+    internal static StyleComparison Compare(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth=MaxDepth)
+    {
+        var styles=new Styles();
+        return styles.Result(Search(hit,stars,offers,cardLimit,depth,styles));
+    }
+
+    internal static BranchSearch Build(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth=MaxDepth)=>
+        Search(hit,stars,offers,cardLimit,depth,null);
+
+    static BranchSearch Search(Threat hit,int stars,IReadOnlyList<HandStep> offers,int cardLimit,int depth,Styles styles)
     {
         if(!hit.Complete || hit.UpdatingIntent || hit.RespawnFading || hit.PracticeTurns!=0 ||
            hit.HP>hit.MaxHP || hit.Energy<0 || stars<0 || hit.Block<0 || hit.Incoming<0 ||
@@ -176,6 +286,7 @@ internal sealed class BranchSearch
                     best=next;
                     Array.Copy(path,saved,n+1);
                 }
+                styles?.Observe(next,path);
                 if(value.Reached<hit.EnemyCount)Explore(next,0,count);
             }
         }
@@ -186,9 +297,11 @@ internal sealed class BranchSearch
             maxChecks=checks+MaxChecks/count;maxSeen=seen+MaxSeen/count;
             best=default;subsets?.Clear();
             Explore(start,root,root+1);
-            var s=best.Value;
-            if(s.Length>0)lines.Add(new TurnLine(saved[..s.Length],s.Cost,s.Stars,best.Block,s.Damage,s.Loss,s.Reached){
-                Remaining=s.Remaining,Potions=s.Potions,Verified=s.Verified});
+            if(best.Value.Length>0){
+                var line=Materialize(best,saved);
+                lines.Add(line);
+                styles?.FinishRoot(line);
+            }
         }
         lines.Sort((a,b)=>{
             int cmp=Score.Of(b).CompareTo(Score.Of(a));

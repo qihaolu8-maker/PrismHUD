@@ -8,8 +8,8 @@ internal sealed partial class Skin
     internal static readonly R Center=new(326,166,948,568),Close=new(1204,182,50,48);
     internal static readonly R Full=new(840,650,186,54),Battle=new(1040,650,198,54);
     internal static readonly R LessDelay=new(716,571,36,32),MoreDelay=new(912,571,36,32);
-    internal static R Tab(int i)=>new(592+i*87,185,83,40);
-    static readonly string[] tabs={"接管策略","显示设置","运行监控","牌组雷达","推演复盘","模组联动","全局运营"};
+    internal static R Tab(int i)=>new(581+i*78,185,75,40);
+    static readonly string[] tabs={"接管策略","显示设置","运行监控","牌组雷达","推演复盘","模组联动","全局运营","指挥台"};
     static int TabId(int i)=>i>=4?i+5:i+3;
     // Hit map shared by the real control and the offline test harness.
     internal static int Hit(V pos,Situation s)
@@ -38,6 +38,7 @@ internal sealed partial class Skin
             case 2:
                 d.Path(ink,1.8f,At(-9,1),At(-5,1),At(-2,-6),At(1,6),At(4,-1),At(9,-1));break;
             case 4:Icon(Glyph.Branch,p,ink,.78f);break;
+            case 7:Icon(Glyph.Focus,p,ink,.72f);break;
             case 6:
                 d.Ring(p,8,ink);
                 d.Path(ink,1.5f,At(-3,5),At(-1,-1),At(4,-5),At(2,2),At(-3,5));break;
@@ -188,18 +189,18 @@ internal sealed partial class Skin
         d.L(327,243,1273,243,Edge);
         d.L(350,167,514,167,Key,2);
         Sigil(new V(367,205),20);
-        d.T("战术中枢",397,205,100,22,Snow,Face,-1);
-        d.Box(new R(497,190,88,30),s.Signal.Color+"10",s.Signal.Color+"43",6);
-        d.Circle(new V(508,205),3.5f,s.Signal.Color);
-        d.T(s.Signal.Text,518,205,62,14,s.Signal.Color,Typeface.UI,-1);
+        d.T("战术中枢",394,205,96,22,Snow,Face,-1);
+        d.Box(new R(490,190,84,30),s.Signal.Color+"10",s.Signal.Color+"43",6);
+        d.Circle(new V(501,205),3.5f,s.Signal.Color);
+        d.T(s.Signal.Text,510,205,61,14,s.Signal.Color,Typeface.UI,-1);
         if(s.AllowSettings){
             for(int i=0;i<tabs.Length;i++){
                 bool over=hover==TabId(i);
                 var tab=Tab(i);
-                bool suite=i==6;
-                d.Box(tab,over?Key+"24":suite?Key+"12":"122738",over?Key:suite?Key+"99":"2B4C60",6);
-                TabGlyph(i,new V(tab.Position.X+13,205),over?Snow:Key);
-                d.T(tabs[i],tab.Position.X+23,205,tab.Size.X-26,13,over||suite?Key:Snow);
+                string accent=i==7?Sun:Key;
+                d.Box(tab,over?accent+"24":i>=6?accent+"12":"122738",over?accent:i>=6?accent+"99":"2B4C60",6);
+                TabGlyph(i,new V(tab.Position.X+11,205),over?Snow:accent);
+                d.T(tabs[i],tab.Position.X+20,205,tab.Size.X-21,13,over||i>=6?accent:Snow);
             }
         }else d.T(s.Location,655,205,512,18,Silver,Typeface.UI,1);
         if(hover==2)d.Box(Close.Grow(-6),"233E54",null,5);

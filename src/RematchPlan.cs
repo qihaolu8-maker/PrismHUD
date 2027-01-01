@@ -57,6 +57,11 @@ internal sealed class RematchPlan
     // never follows merely from a completed restart task or encounter name.
     internal object PendingTicket=>pending;
     internal object MatchedTicket {get;private set;}
+    // Use the exact preceding attempt, not the best-scoring historical
+    // route retained after deduplication. Do not expose the mutable array.
+    internal ReadOnlySpan<ReplayMove> MatchedPlays=>MatchedTicket is Route r?r.Played:ReadOnlySpan<ReplayMove>.Empty;
+    internal bool PendingMatches(int turn,List<ReplayMove> current,ulong now)=>
+        CanRestart(now) && pending.Turn==turn && pending.Played.SequenceEqual(current);
     internal bool CanExplore=>FirstUntried(pending,false)>=0;
     internal bool CanReorder=>FirstUntried(pending,true)>=0;
 

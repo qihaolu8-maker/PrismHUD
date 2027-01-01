@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 4.3.0 · 一键重启换线",
+  "name": "棱镜 5.0.0 · 战术指挥台",
   "author": "Prism HUD",
-  "description": "预计结束回合致命时，点击战术条重启当前房间，核实相同开局后优先换牌。不会无人值守读档。",
-  "version": "4.3.0",
+  "description": "比较稳血、抢攻与留药路线，查看实际换线与接管诊断；全程接管核对营火操作后再前进。",
+  "version": "5.0.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,
