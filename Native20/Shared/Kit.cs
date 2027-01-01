@@ -45,6 +45,9 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal bool Compare {get;init;}
     internal bool Route {get;init;}
     internal bool EndRisk=>Intent==Intent.End&&(!Hit.Complete||Hit.Level==Danger.Lethal||Rechecking);
+    internal bool RetryReady {get;init;}
+    internal string RetryHint {get;init;}="";
+    internal bool RetryRow=>EndRisk && Hit.Level==Danger.Lethal && (RetryReady || RetryHint.Length>0);
     internal bool Guarded=>ProtectedEvent||EndRisk;
     internal bool Discard=>Potion.StartsWith("弃置",StringComparison.Ordinal);
     internal bool Near=>Compare && !Guarded && Journey==null && Tactic.Length==0 && !Short && HasPick && Options.Length>=2 &&

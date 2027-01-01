@@ -274,7 +274,7 @@ internal sealed partial class Bridge
         var player=RunSession.TryAdvicePlayer(RunSession.State);
         if(!ReadyToRetry(player,room))return "";
         if(pending)return player.PlayerCombatState.TurnNumber==Forecast.Turn?
-            "已记下路线 · 手动重启本房间后尝试换线":"";
+            "已记录本房路线 · 重启后尝试换牌":"";
         return player.PlayerCombatState.TurnNumber==retryTurn?retryNote:"";
     }
 

@@ -32,6 +32,8 @@ namespace PrismHUD {
     }
     internal class Bridge {
         public bool Driving,UnsafeSave,SaveProblem,NativeRequired,AwaitingScreen,Thinking,ModelLoading;
+        public bool PulseRefreshing;
+        public Window Layer=new();
         public bool Solo=true,InCombat=true;
         public Bridge Stats=>this;
         public int Faults;
@@ -39,7 +41,7 @@ namespace PrismHUD {
     }
     static class AdvisorCompat {public static bool Ready=true;}
     static class PilotGuard {
-        public static bool InSettings=true,Installed=true,Failed,Moving;
+        public static bool InSettings=true,Installed=true,Failed,Moving,KeepingPotions;
         public static class Confirmation {public static bool Waiting;}
         public static PilotWatch Watch=new();
         public static object Screen;
@@ -58,15 +60,28 @@ namespace QuickRestart.QuickRestartCode {
         public static bool Available=true;
         public static int Calls,Probes;
         public static Func<Task> Reply;
-        public static bool CanRestart(){Probes++;return Available;}
+        public static Action Probing;
+        public static bool CanRestart(){Probes++;Probing?.Invoke();return Available;}
         public static Task RestartRoomAsync(){Calls++;return Reply();}
     }
 }
 namespace Godot {
+    class Window {
+        public bool Focused=true,Visible=true;
+        public object Editor;
+        public Window GetWindow()=>this;
+        public bool HasFocus()=>Focused;
+        public object GuiGetFocusOwner()=>Editor;
+    }
+    class TextEdit {}
+    class LineEdit {}
     enum Key {None,R,F3}
     static class OS {public static string GetKeycodeString(Key k)=>k.ToString();}
     static class Time {public static ulong Now=20;public static ulong GetTicksMsec()=>Now;}
     static class GodotObject {public static bool IsInstanceValid(object v)=>v!=null;}
+}
+namespace MegaCrit.Sts2.Core.Nodes.Debug {
+    static class NDevConsole {public static bool IsConsoleVisible;}
 }
 namespace MegaCrit.Sts2.Core.Multiplayer.Game {
     enum NetGameType {Singleplayer,Fake,Host,Client}
@@ -77,6 +92,7 @@ namespace MegaCrit.Sts2.Core.Runs {
         public RunManager NetService=>this;
         public NetGameType Type;
         public bool IsInProgress=true,IsGameOver,IsCleaningUp,HasRunEnded,IsChangingRooms,IsPaused;
+        public bool IsAbandoned,IsGameLoading;
         public RunManager ActionExecutor=>this;
         public RunManager ActionQueueSet=>this;
         public bool IsRunning,IsEmpty=true;
@@ -89,7 +105,7 @@ namespace MegaCrit.Sts2.Core.Runs {
     class Player {
         public Player PlayerCombatState=>this;
         public PlayerTurnPhase Phase=PlayerTurnPhase.Play;
-        public int TurnNumber=1,Energy=3,CurrentHp=27,Block;
+        public int TurnNumber=1,Energy=3,CurrentHp=27,Block,Stars;
         public Player Creature=>this;
         public bool IsAlive=true;
         public CombatState CombatState;
@@ -117,7 +133,8 @@ namespace MegaCrit.Sts2.Core.Nodes.Rooms {
         public bool IsQueuedForDeletion()=>Deleting;
         public NCombatRoom Ui=>this;
         public NCombatRoom Hand=>this;
-        public bool InCardPlay,IsInCardSelection;
+        public NCombatRoom PeekButton=>this;
+        public bool InCardPlay,IsInCardSelection,IsPeeking;
     }
 }
 namespace MegaCrit.Sts2.Core.Nodes.Combat {
@@ -139,11 +156,14 @@ namespace MegaCrit.Sts2.Core.Saves {
     class SaveManager {
         public static SaveManager Instance=new();
         public Task CurrentRunSaveTask;
+        public bool IsProfileInitialized=true;
+        public int CurrentProfileId=2;
     }
 }
 namespace Sts2Headless {
     static class RunSession {
         public static RunState State;
         public static Player TryAdvicePlayer(RunState run)=>run.Players[0];
+        public static Player TrySoloPlayer(RunState run)=>run.Players.Count==1?run.Players[0]:null;
     }
 }

@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 4.2.0 · 战斗代价预览",
+  "name": "棱镜 4.3.0 · 一键重启换线",
   "author": "Prism HUD",
-  "description": "战术条分开显示蓝蜡烛或污浊药水的即时自伤与敌袭估损，避免过滤危险动作后自动过回合。",
-  "version": "4.2.0",
+  "description": "预计结束回合致命时，点击战术条重启当前房间，核实相同开局后优先换牌。不会无人值守读档。",
+  "version": "4.3.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

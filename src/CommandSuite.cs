@@ -12,7 +12,7 @@ internal sealed partial class View
     readonly DamageCounter counter;
     readonly CombatTotals totals=new();
     readonly SpeedPanel acceleration=new();
-    readonly RoomRestart restart=new();
+    RoomRestart restart=>b.RoomReload;
     DamageSummary cachedDamage;
     SpeedStatus speedStatus;
     RestartStatus restartStatus;

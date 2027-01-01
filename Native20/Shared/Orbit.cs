@@ -201,6 +201,10 @@ internal sealed partial class Skin
             yy+=h;
         }
         if(!dock)return;
+        if(s.RetryRow){
+            RetryRibbon(s,x,y,yy,w);
+            yy+=RetryHeight;
+        }
         if(Forecast(s)){
             Readout(s,x,yy,w);
             yy+=31;
@@ -226,7 +230,29 @@ internal sealed partial class Skin
 
     // Draw the button only when its corresponding live input region is armed.
     internal enum PadState { Passive, Ready, Hover, Pressed }
-    internal PadState FullPad,BattlePad;
+    internal PadState FullPad,BattlePad,RetryPad;
+
+    // Keep the consequence and the trigger together. The disabled state
+    // paints a reason but owns no hit region.
+    void RetryRibbon(Situation s,float x,float y,float top,float w)
+    {
+        var button=RetrySlot(s);
+        button.Position+=new V(x,y);
+        bool ready=s.RetryReady && RetryPad!=PadState.Passive;
+        d.Cut(new R(x,top+3,w,RetryHeight-3),ready?"291D20FE":"10202CFE",ready?"935049":Edge,6);
+        float tx=x+12,room=button.Position.X-tx-7;
+        d.T(ready?"点击读取检查点 · 丢失本房操作":"暂不可重启",tx,top+17,room,14,ready?Sun:Steel,Face,-1);
+        d.T(ready?"仅此前已接管时尝试续战":s.RetryHint,tx,top+36,room,13,Silver,Typeface.UI,-1);
+        string fill=RetryPad switch{PadState.Hover=>"FFDF97",PadState.Pressed=>"FF976B",
+            PadState.Ready=>"FFBD77",_=>"203240"};
+        d.Cut(button,fill,ready?"FFE4B1":"3B5365",6,1.4f);
+        string ink=ready?"311B12":"8BA2B1";
+        var c=button.GetCenter();
+        var pivot=new V(button.Position.X+18,c.Y);
+        d.Arc(pivot,7.5f,-2.55f,2.45f,ink,2);
+        d.Path(ink,2,pivot+new V(-6,-10),pivot+new V(-7,-3),pivot+new V(0,-4));
+        d.T("重启换线",button.Position.X+31,c.Y,button.Size.X-37,16,ink,Typeface.Bold);
+    }
     void Controls(Situation s,float x,float y,float w)
     {
         bool small=w<450;

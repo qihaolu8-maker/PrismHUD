@@ -327,6 +327,138 @@ namespace PrismHUD {
                 Check(kind==RetryFork.Later,"only a later fork is available");
                 Check(plan.Avoid(new(),"changed hand",options,out var different)==null && different==RetryFork.Changed,"never apply a policy to a different position");
             }
+
+            // A() and C() have the same card signature but different targets.
+            // The normal button must keep target-only branches. The dedicated
+            // button is shown only for a real card alternative.
+            b=new Bridge();Start();Read(A(),C(),end);Played(new(p,strike,left));Risk();
+            Check(b.rematch.CanExplore && !b.rematch.CanReorder &&
+                !b.rematch.PreferReorder(b.rematch.PendingTicket),"another target is not another card");
+            Start();Check(Read(A(),C(),end).SequenceEqual(new[]{C(),end}),"ordinary retry may still retarget");
+
+            object FailedOpening(){
+                b=new Bridge();Start();
+                Read(A(),C(),B(),potion,end);Played(new(p,strike,left));Risk();
+                return b.rematch.PendingTicket;
+            }
+            var ticket=FailedOpening();
+            Check(b.rematch.CanReorder && !b.rematch.PreferReorder(null) &&
+                !b.rematch.PreferReorder(new object()),"only a current receipt is eligible");
+            Check(b.rematch.PreferReorder(ticket),"accept explicit reorder");
+            b.rematch.CancelReorder(new object());
+            Start();
+            for(int i=0;i<3;i++)
+                Check(Read(A(),Twin(),C(),B(),potion,end).SequenceEqual(new[]{B(),potion,end}),
+                    "all matching copies and targets omitted; unrelated actions stay in order");
+            Check(ReferenceEquals(ticket,b.rematch.MatchedTicket)&&!b.rematch.PreferReorder(ticket),
+                "already matched ticket cannot be armed again");
+            b.Unreadable=true;
+            Check(Read(A(),C(),B(),end).Length==4,"unknown intent never loses self-rescue moves");
+            b.Unreadable=false;b.InDanger=true;
+            Check(Read(A(),C(),B(),end).Length==4,"lethal state preserves every option");
+            b.InDanger=false;
+            Check(Read(A(),C(),end).Length==3,"changed offer cannot inherit reorder");
+            Check(Read(A(),C(),B(),end).SequenceEqual(new[]{B(),end}),"recheck an unchanged fork");
+            // Ignore the hint and play the old opening. A duplicate route can
+            // be deduplicated, but its historical preference must not persist.
+            Played(new(p,strike,left));Risk();
+            var second=b.rematch.PendingTicket;
+            Check(!ReferenceEquals(ticket,second) && !b.rematch.PreferReorder(ticket),"old receipt rejected");
+            Start();
+            Check(Read(A(),C(),B(),end).SequenceEqual(new[]{C(),B(),end})&&b.rematch.Attempts==1,
+                "ordinary restart after a dedicated retry does not inherit reorder");
+            Played(new(p,strike,left));Risk();
+            second=b.rematch.PendingTicket;
+            Check(b.rematch.PreferReorder(second),"new consent can request a duplicate route");
+            b.rematch.CancelReorder(ticket);
+            Start();
+            Check(Read(A(),C(),B(),end).SequenceEqual(new[]{B(),end}) &&
+                ReferenceEquals(second,b.rematch.MatchedTicket),"deduplication retains new ticket identity");
+            b.rematch.CancelReorder(second);
+            Check(Read(A(),C(),B(),end).SequenceEqual(new[]{C(),B(),end}),"late failure revokes preference only");
+
+            ticket=FailedOpening();Check(b.rematch.PreferReorder(ticket),"prepare then fail");
+            b.rematch.CancelReorder(ticket);Start();
+            Check(Read(A(),C(),B(),end).SequenceEqual(new[]{C(),B(),end}),"failed request followed by manual restart");
+            ticket=FailedOpening();b.rematch.PreferReorder(ticket);Start();p.Creature.CurrentHp--;
+            Check(Read(A(),C(),B(),end).Length==4&&b.rematch.MatchedTicket==null,"changed opening drops preference");
+            ticket=FailedOpening();b.rematch.PreferReorder(ticket);RunSession.State.Seed++;Start();
+            Check(Read(A(),C(),B(),end).Length==4&&b.rematch.MatchedTicket==null,"different run drops preference");
+            ticket=FailedOpening();b.rematch.PreferReorder(ticket);Time.Now+=1200001;Start();
+            Check(Read(A(),C(),B(),end).Length==4&&b.rematch.MatchedTicket==null,"expired preference cannot be consumed");
+            ticket=FailedOpening();b.rematch.PreferReorder(ticket);b.rematch.Continued(12,1,true);Start();
+            Check(Read(A(),C(),B(),end).Length==4,"manual rescue abandons preference");
+
+            // First move can only change target. To change *cards* on the
+            // second move, the previous exact target must remain available.
+            b=new Bridge();Start();Read(A(),C(),end);Played(new(p,strike,left));
+            Read(A(),C(),B(),end);Played(new(p,twin,right));Risk();
+            Check(b.rematch.PreferReorder(b.rematch.PendingTicket),"later different-card fork");
+            Start();
+            Check(Read(A(),C(),end).SequenceEqual(new[]{A(),end})&&Caption("后续再分岔"),
+                "do not steer toward a different target and miss the real fork");
+            Played(new(p,strike,left));
+            Check(Read(A(),B(),C(),end).SequenceEqual(new[]{B(),end})&&Caption("总第2步"),
+                "preserve exact target prefix and change card at the first true fork");
+
+            var other=a with{Target="1"};
+            var mixed=new HashSet<ReplayMove>{a,other,x};
+            var exhausted=new RematchPlan();exhausted.Enter(identity,1);
+            foreach(var move in new[]{x,a,other}){
+                exhausted.Avoid([],"fork",mixed,out _);
+                Check(exhausted.Arm(b.Forecast,true,12,[move],10),"record visited action");
+                if(move==a)Check(exhausted.CanExplore&&!exhausted.CanReorder,
+                    "remaining target only cannot revive an already tried card");
+                exhausted.Enter(identity,11);
+            }
+            Check(exhausted.Avoid([],"fork",mixed,out var done)==null && done==RetryFork.Exhausted,
+                "no card restriction when exhausted");
+            foreach(var variant in new[]{a with{Upgrade=1},a with{Effects="FIRE"},a with{Energy=1},a with{Stars=1}}){
+                var variants=new RematchPlan();variants.Enter(identity,1);
+                variants.Avoid([],"fork",[a,other,variant],out _);
+                variants.Arm(b.Forecast,true,12,[a],2);
+                Check(variants.PreferReorder(variants.PendingTicket),"different payable card variant is eligible");
+                variants.Enter(identity,3);
+                Check(variants.Avoid([],"fork",[a,other,variant],out _)?.SetEquals([a,other])==true,
+                    "an independently modified variant is not a mere retarget");
+            }
+
+            var capped=new RematchPlan();capped.Enter(identity,1);
+            for(int i=0;i<RematchPlan.Limit;i++){
+                capped.Avoid([],i==0?"fork":"old"+i,mixed,out _);
+                capped.Arm(b.Forecast,true,12,[x],2);
+                capped.Enter(identity,3);
+            }
+            capped.Avoid([],"fork",mixed,out _);
+            capped.Avoid([a],"later",mixed,out _);
+            capped.Arm(b.Forecast,true,12,[a,a],4);
+            Check(capped.Attempts==RematchPlan.Limit&&capped.PreferReorder(capped.PendingTicket),
+                "an untried later branch survives a full history");
+            capped.Enter(identity,5);
+            Check(capped.Attempts==RematchPlan.Limit&&capped.Avoid([],"fork",mixed,out _)?.SetEquals([a,other])==true,
+                "after oldest branch eviction use the first available card fork");
+
+            var prefix=new RematchPlan();prefix.Enter(identity,1);
+            var bottle=new ReplayMove("potion",0,"0",Potion:true);
+            prefix.Avoid([bottle],"fork",mixed,out _);
+            prefix.Arm(b.Forecast,true,12,[bottle,a],2);
+            Check(prefix.PreferReorder(prefix.PendingTicket),"potions may precede a real decision");
+            prefix.Enter(identity,3);
+            Check(prefix.Avoid([bottle with{Target="1"}],"fork",mixed,out var off)==null && off==RetryFork.OffPath,
+                "never apply a reorder after a different potion target");
+            Check(prefix.Avoid([bottle],"fork",mixed,out _)?.SetEquals([a,other])==true,
+                "exact potion prefix admits the later card fork");
+            var boundary=new RematchPlan();boundary.Enter(identity,1);
+            var forced=Enumerable.Repeat(a,RematchPlan.MaxSteps-1).ToList();
+            boundary.Avoid(forced,"fork",mixed,out _);
+            var full=forced.Append(a).ToList();
+            Check(!boundary.Arm(b.Forecast,true,12,full.Append(x).ToList(),2) && !boundary.CanReorder,
+                "overlong route cannot authorize a retry");
+            Check(boundary.Arm(b.Forecast,true,12,full,3) && boundary.PreferReorder(boundary.PendingTicket),
+                "last tracked play is still eligible");
+            boundary.Enter(identity,4);
+            Check(boundary.Avoid(forced,"fork",mixed,out _)?.SetEquals([a,other])==true &&
+                boundary.Avoid(full,"fork",mixed,out _)==null,"last reachable index and exact step cap");
             return count;
         }
     }

@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Debug;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -25,6 +26,7 @@ public static class RestartCases
         void Reset(){
             Restarter.Available=true;Restarter.Calls=Restarter.Probes=0;Restarter.Busy=false;
             Restarter.Reply=()=>throw new Exception("unexpected call");
+            Restarter.Probing=null;
             Keybind.IsHolding=Keybind.Triggered=false;
             AppDomain.CurrentDomain.Loaded=[new FixtureAssembly()];
             gate=new();ui=new();
@@ -37,7 +39,8 @@ public static class RestartCases
             PilotGuard.Failed=PilotGuard.Moving=PilotGuard.Confirmation.Waiting=false;
             PilotGuard.Watch.Reset();
             NTargetManager.Instance.IsInSelection=false;
-            NModalContainer.Instance.OpenModal=null;SaveManager.Instance.CurrentRunSaveTask=null;
+            NModalContainer.Instance.OpenModal=null;SaveManager.Instance=new();
+            NDevConsole.IsConsoleVisible=PilotGuard.KeepingPotions=false;
         }
         Reset();
         AppDomain.CurrentDomain.Loaded=[];
@@ -64,13 +67,27 @@ public static class RestartCases
         Time.Now+=6000;
         Check(!gate.Confirm(ui) && gate.Read(ui).Hint.Contains("超时") && Restarter.Calls==0,"timeout");
 
-        void Deny(string why,Action change){
+        var route=new object();
+        object Offer(){
+            var ticket=gate.RailOffer(ui,route,out string reason);
+            Check(ticket!=null && reason=="" && Restarter.Calls==0,"rail offered, no restart");
+            return ticket;
+        }
+        void DenyRail(string why,Action change){
+            Reset();PilotGuard.InSettings=false;
+            var ticket=Offer();
+            change();
+            Check(!gate.RailSend(ui,route,ticket,out string reason) && !string.IsNullOrWhiteSpace(reason) &&
+                !gate.RailSend(ui,route,ticket,out _) && Restarter.Calls==0,"rail revocation: "+why);
+        }
+        void Deny(string why,Action change,bool hubOnly=false){
             Reset();
             Check(gate.Arm(ui),"initial state: "+why);
             Time.Now+=500;change();
             Check(!gate.Confirm(ui) && !gate.Read(ui).Armed && !gate.Confirm(ui) && Restarter.Calls==0,why);
+            if(!hubOnly)DenyRail(why,change);
         }
-        Deny("outside hub",()=>PilotGuard.InSettings=false);
+        Deny("outside hub",()=>PilotGuard.InSettings=false,true);
         Deny("not solo",()=>ui.Solo=false);
         foreach(var mode in new[]{NetGameType.Fake,NetGameType.Host,NetGameType.Client})
             Deny("not true single-player "+mode,()=>manager.Type=mode);
@@ -162,6 +179,104 @@ public static class RestartCases
             Check(gate.Confirm(ui)==(mode=="later"),"immediate rejection "+mode);
             if(mode=="later")failed.SetException(new Exception("test"));
             Check(gate.Read(ui).Hint.Contains("失败")&&!gate.Arm(ui)&&Restarter.Calls==1,"failure visible, never repeated "+mode);
+        }
+        DenyRail("opened hub",()=>PilotGuard.InSettings=true);
+        DenyRail("lost focus",()=>ui.Layer.Focused=false);
+        DenyRail("changed window",()=>ui.Layer=new());
+        DenyRail("hidden layer",()=>ui.Layer.Visible=false);
+        DenyRail("text editing",()=>ui.Layer.Editor=new TextEdit());
+        DenyRail("line editing",()=>ui.Layer.Editor=new LineEdit());
+        DenyRail("console",()=>NDevConsole.IsConsoleVisible=true);
+        DenyRail("peeking",()=>screen.IsPeeking=true);
+        DenyRail("game loading",()=>manager.IsGameLoading=true);
+        DenyRail("abandoned",()=>manager.IsAbandoned=true);
+        DenyRail("pending model",()=>ui.ModelLoading=true);
+        DenyRail("re-read",()=>ui.PulseRefreshing=true);
+        DenyRail("reserve",()=>PilotGuard.KeepingPotions=true);
+        DenyRail("block",()=>p.Block++);
+        DenyRail("stars",()=>p.Stars++);
+        DenyRail("lost profile",()=>SaveManager.Instance.IsProfileInitialized=false);
+        DenyRail("switched profile",()=>SaveManager.Instance.CurrentProfileId++);
+        DenyRail("switched save manager",()=>SaveManager.Instance=new());
+        DenyRail("completed new save",()=>SaveManager.Instance.CurrentRunSaveTask=Task.CompletedTask);
+        DenyRail("duplicate plugin",()=>AppDomain.CurrentDomain.Loaded=[new FixtureAssembly(),new FixtureAssembly()]);
+        DenyRail("same revision, different module",()=>AppDomain.CurrentDomain.Loaded=[new FixtureAssembly()]);
+        DenyRail("profile changed in plugin probe",()=>Restarter.Probing=()=>SaveManager.Instance.CurrentProfileId++);
+        DenyRail("focus changed in plugin probe",()=>Restarter.Probing=()=>ui.Layer.Focused=false);
+        DenyRail("ticket canceled in plugin probe",()=>Restarter.Probing=gate.ClearRail);
+
+        Reset();PilotGuard.InSettings=false;
+        Check(gate.RailOffer(ui,null,out _) ==null && Restarter.Probes==0,"no route, no plugin probe");
+        var seen=Offer();
+        for(int i=0;i<50;i++){
+            Time.Now+=50;
+            if(!ReferenceEquals(seen,gate.RailOffer(ui,route,out _)))throw new Exception("unstable token");
+        }
+        Check(Restarter.Probes==1 && Restarter.Calls==0,"no repeated plugin queries while painting");
+        Check(!gate.RailSend(ui,route,null,out _)&&!gate.RailSend(ui,route,new(),out _) &&
+              !gate.RailSend(ui,new(),seen,out _)&&!gate.RailSend(ui,route,seen,out _) &&
+              Restarter.Calls==0,"no guessed tickets or borrowed route");
+        seen=Offer();gate.ClearRail();
+        Check(!gate.RailSend(ui,route,seen,out _),"explicit clear");
+        seen=Offer();gate.Cancel();
+        Check(!gate.RailSend(ui,route,seen,out _),"focus cancel");
+        seen=Offer();var firstRoute=route;route=new();
+        var second=Offer();
+        Check(!ReferenceEquals(seen,second) && !gate.RailSend(ui,firstRoute,seen,out _),"offering another route invalidates first");
+        p.CurrentHp++;
+        var fresh=Offer();
+        Check(!ReferenceEquals(fresh,second) && !gate.RailSend(ui,route,second,out _),"changed scene issues new token");
+        SaveManager.Instance.CurrentRunSaveTask=Task.CompletedTask;
+        seen=Offer();SaveManager.Instance.CurrentRunSaveTask=Task.FromResult(13);
+        second=Offer();
+        Check(!ReferenceEquals(seen,second) && !gate.RailSend(ui,route,seen,out _),"completed task identity matters");
+        Check(!gate.RailSend(new Bridge(),route,second,out _) && Restarter.Calls==0,"another HUD cannot reuse authorization");
+        Reset();
+        Check(gate.Arm(ui) && gate.RailOffer(ui,route,out _)==null,"cannot arm the rail while hub open");
+        Time.Now+=400;Restarter.Reply=()=>Task.CompletedTask;
+        Check(gate.Confirm(ui)&&Restarter.Calls==1,"failed rail offer did not cancel explicit hub consent");
+        PilotGuard.InSettings=false;
+        Check(gate.RailOffer(ui,route,out _)==null,"hub request cannot spill into rail");
+        Time.Now+=8000;
+        Check(gate.RailOffer(ui,route,out _)==null && Restarter.Calls==1,"same battle still cannot be restarted by rail");
+
+        Reset();PilotGuard.InSettings=false;seen=Offer();
+        var wait=new TaskCompletionSource();
+        Restarter.Reply=()=>{
+            blocked=!gate.RailSend(ui,route,seen,out _) && gate.RailOffer(ui,route,out _)==null;
+            return wait.Task;
+        };
+        blocked=false;
+        Check(gate.RailSend(ui,route,seen,out _) && Restarter.Calls==1 && Restarter.Probes==2 &&
+            blocked&&ReferenceEquals(gate.LastRequest,wait.Task),"single click dispatch, fresh validation, exact receipt");
+        gate.ClearRail();
+        Check(!gate.RailSend(ui,route,seen,out _)&&gate.RailOffer(ui,new(),out _)==null &&
+            Restarter.Calls==1&&Restarter.Probes==2,"one-shot even across a route change");
+        PilotGuard.InSettings=true;
+        Check(!gate.Arm(ui)&&!gate.Confirm(ui)&&gate.Read(ui).Busy,"rail request shares hub exclusion");
+        PilotGuard.InSettings=false;wait.SetResult();
+        Check(gate.RailOffer(ui,new(),out var warning)==null && warning.Contains("未检测到"),"completion is not proof");
+        Time.Now+=10000;
+        Check(gate.RailOffer(ui,new(),out _)==null && Restarter.Calls==1,"no automatic retry after notice expires");
+        room.CombatState=p.CombatState=new CombatState{RunState=RunSession.State,Players={p}};
+        route=new();
+        Check(gate.RailOffer(ui,route,out _) is object token && !ReferenceEquals(token,seen) &&
+            !gate.RailSend(ui,route,seen,out _) && Restarter.Calls==1,"new battle needs another click");
+        foreach(var mode in new[]{"throw","fault","cancel","null","later"}){
+            Reset();PilotGuard.InSettings=false;
+            var ticket=Offer();
+            var failed=new TaskCompletionSource();
+            Restarter.Reply=()=>mode switch{
+                "throw"=>throw new Exception("test"),
+                "fault"=>Task.FromException(new Exception("test")),
+                "cancel"=>Task.FromCanceled(new System.Threading.CancellationToken(true)),
+                "null"=>null,_=>failed.Task};
+            Check(gate.RailSend(ui,route,ticket,out _)==(mode=="later"),"rail failure delivery "+mode);
+            if(mode=="later")failed.SetException(new Exception("test"));
+            Check(gate.RailOffer(ui,route,out string why)==null && why.Contains("失败"),"rail failure reported "+mode);
+            Time.Now+=10000;
+            Check(gate.RailOffer(ui,new(),out _)==null && !gate.RailSend(ui,route,ticket,out _) &&
+                Restarter.Calls==1,"failed dispatch not repeated "+mode);
         }
         return count;
     }

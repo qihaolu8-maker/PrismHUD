@@ -39,6 +39,11 @@ internal sealed class RematchPlan
     readonly Dictionary<int,Fork> states=new();
     FightKey? fight;
     Route pending;
+    // A dedicated restart may prefer a different card, not just a different
+    // target. This preference belongs to one exact pending receipt, never to
+    // a historical Route that might be reused when losses are deduplicated.
+    Route reorder;
+    int reorderAt=-1;
     Branch root=new();
     ulong expires;
     internal int Attempts=>lost.Count;
@@ -52,22 +57,39 @@ internal sealed class RematchPlan
     // never follows merely from a completed restart task or encounter name.
     internal object PendingTicket=>pending;
     internal object MatchedTicket {get;private set;}
-    internal bool CanExplore{
-        get{
-            if(pending==null)return false;
-            var node=root;
-            for(int i=0;i<pending.Played.Length;i++){
-                if(pending.States.TryGetValue(i,out var fork)){
-                    foreach(var candidate in fork.Options){
-                        if(candidate==pending.Played[i])continue;
-                        if(node==null || !node.Visits.Exists(r=>r.Played[i]==candidate &&
-                            r.States.TryGetValue(i,out var seen) && seen.Same(fork)))return true;
-                    }
+    internal bool CanExplore=>FirstUntried(pending,false)>=0;
+    internal bool CanReorder=>FirstUntried(pending,true)>=0;
+
+    static bool SameCard(ReplayMove a,ReplayMove b)=>(a with{Target=b.Target})==b;
+
+    int FirstUntried(Route path,bool changeCard)
+    {
+        if(path==null)return -1;
+        var node=root;
+        for(int i=0;i<path.Played.Length;i++){
+            var played=path.Played[i];
+            if(path.States.TryGetValue(i,out var fork)){
+                foreach(var candidate in fork.Options){
+                    if(candidate==played || changeCard && (candidate.Potion || SameCard(candidate,played)))continue;
+                    if(node==null || !node.Visits.Exists(r=>r.Played[i]==candidate &&
+                        r.States.TryGetValue(i,out var seen) && seen.Same(fork)))return i;
                 }
-                if(node!=null)node.Next.TryGetValue(pending.Played[i],out node);
             }
-            return false;
+            if(node!=null)node.Next.TryGetValue(played,out node);
         }
+        return -1;
+    }
+
+    internal bool PreferReorder(object ticket)
+    {
+        if(ticket==null || !ReferenceEquals(ticket,pending) || !CanReorder)return false;
+        reorder=pending;
+        return true;
+    }
+
+    internal void CancelReorder(object ticket)
+    {
+        if(ReferenceEquals(ticket,reorder))reorder=null;
     }
 
     void IndexRoutes()
@@ -118,6 +140,10 @@ internal sealed class RematchPlan
             lost.Add(pending);
         }else lost.Clear();
         IndexRoutes();
+        if(!ReferenceEquals(reorder,MatchedTicket))reorder=null;
+        // Recheck after eviction at Limit: an earlier fork may have become
+        // available. Never weaken the ordinary policy for an expired receipt.
+        reorderAt=FirstUntried(reorder,true);
         pending=null;states.Clear();fight=start;
         return result;
     }
@@ -126,7 +152,10 @@ internal sealed class RematchPlan
     {
         // The player rescued the turn manually. Don't treat a later restart as
         // proof that this old warning was the end of the attempt.
-        if(pending!=null && (safe || turn!=pending.Turn || count!=pending.Played.Length))pending=null;
+        if(pending!=null && (safe || turn!=pending.Turn || count!=pending.Played.Length)){
+            pending=null;
+            reorder=null;
+        }
     }
 
     internal bool Arm(Threat danger,bool ending,int turn,List<ReplayMove> plays,ulong now)
@@ -142,8 +171,22 @@ internal sealed class RematchPlan
                 confirmed.Add(index,fork);
         }
         if(confirmed.Count==0)return false;
+        reorder=null;
         pending=new(plays.ToArray(),confirmed,turn,Math.Max(0,(danger.Loss??0)-danger.HP));
         expires=now+20*60*1000;
+        return true;
+    }
+
+    bool Reordering(List<ReplayMove> plays)
+    {
+        int index=plays.Count;
+        if(reorder==null || !ReferenceEquals(reorder,MatchedTicket) || index>reorderAt ||
+           !reorder.States.ContainsKey(index))return false;
+        for(int i=0;i<=index;i++){
+            if(i<index && plays[i]!=reorder.Played[i])return false;
+            if(reorder.States.TryGetValue(i,out var fork) &&
+               (!states.TryGetValue(i,out var current) || !fork.Same(current)))return false;
+        }
         return true;
     }
 
@@ -173,6 +216,17 @@ internal sealed class RematchPlan
             if(route.Untried>index && route.BetterThan(best))best=route;
         }
         if(omit==null){reason=RetryFork.Changed;return null;}
+        if(Reordering(plays)){
+            var prior=reorder.Played[index];
+            if(index<reorderAt){
+                // Taking a fresh *target* here could lose the only verified
+                // prefix leading to a later, genuinely different card.
+                reason=RetryFork.Later;
+                return available.Where(x=>x!=prior).ToHashSet();
+            }
+            if(available.Any(x=>!x.Potion && !SameCard(x,prior) && !omit.Contains(x)))
+                foreach(var move in available)if(SameCard(move,prior))omit.Add(move);
+        }
         if(omit.Count<available.Count){reason=RetryFork.Fresh;return omit;}
         if(best==null){reason=RetryFork.Exhausted;return null;}
         reason=RetryFork.Later;

@@ -54,6 +54,7 @@ internal sealed partial class StagePort:IDisposable
         bridge.Layer.AddChild(world);
         fullPad=new(this,0);
         battlePad=new(this,1);
+        retryPad=new(this);
         bridge.Layer.AddChild(desk);
         bridge.Layer.MoveChild(desk,surface.GetIndex()); // Settings above the click shield.
         fallback=CreateEntry(bridge.Layer);
@@ -162,7 +163,7 @@ internal sealed partial class StagePort:IDisposable
         world.Visible=!modal;desk.Visible=modal;
         if(modal){
             bridge.RailFootprint=default;
-            fullPad.Hide();battlePad.Hide();
+            fullPad.Hide();battlePad.Hide();retryPad.Hide();
             fallback.Hide();entry?.Hide();
             desk.QueueRedraw();
         }else{
@@ -180,10 +181,13 @@ internal sealed partial class StagePort:IDisposable
                 world.QueueRedraw();
                 return true;
             }
+            // Bind at the HUD cadence, never from the per-frame painter.
+            var retry=retryPad.Offer();
             float k=scale*style.Zoom;
             V size=new(Skin.RailWidth(frame)*k,Skin.RailHeight(frame)*k);
             rail=style.Place(area,railY*scale,size,bridge.Windows);
             bridge.RailFootprint=showRail?rail:default;
+            retryPad.Place(retry,k);
             if(showRail && !style.HintsOnly && style.RailButtons){
                 fullPad.Place(k);battlePad.Place(k);
             }else{fullPad.Hide();battlePad.Hide();}
@@ -201,7 +205,7 @@ internal sealed partial class StagePort:IDisposable
 
     void ShopLayout(NMerchantInventory shop,V area)
     {
-        fullPad.Hide();battlePad.Hide();
+        fullPad.Hide();battlePad.Hide();retryPad.Hide();
         var items=shopLane.Obstacles;items.Clear();
         foreach(var block in bridge.Windows)
             items.Add(new(block.Position.X,block.Position.Y,block.Size.X,block.Size.Y));
@@ -223,15 +227,17 @@ internal sealed partial class StagePort:IDisposable
         if(frame==null)return;
         try
         {
-            if(!HasContext)return;
+            if(!HasContext){retryPad.Hide();return;}
             if(showRail){
                 var k=scale*bridge.Display.Zoom;
                 worldInk.Begin(rail.Position,k);
                 stage.FullPad=fullPad.State;
                 stage.BattlePad=battlePad.State;
+                stage.RetryPad=retryPad.State;
                 if(shopLine)stage.ShopRibbon(frame);
                 else stage.Rail(frame,Skin.RailWidth(frame)/2,0,true);
                 fullPad.Drawn();battlePad.Drawn();
+                if(frame.RetryReady)retryPad.Drawn();
             }
             world.DrawSetTransform(V.Zero,0,V.One*scale);
             if(!frame.Battle || !frame.ForecastEnabled || !frame.Hit.PlayerTurn)return;
@@ -253,7 +259,7 @@ internal sealed partial class StagePort:IDisposable
         finally{desk.DrawSetTransform(V.Zero);}
     }
 
-    internal void Cancel(){held=hover=-1;fullPad.Cancel();battlePad.Cancel();}
+    internal void Cancel(){held=hover=-1;fullPad.Cancel();battlePad.Cancel();retryPad.Hide();}
     void Click(InputEvent e)
     {
         if(!desk.Visible||frame==null)return;
@@ -288,7 +294,7 @@ internal sealed partial class StagePort:IDisposable
     public void Dispose()
     {
         Hide();entry?.Dispose();fallback.Dispose();
-        fullPad.Dispose();battlePad.Dispose();
+        fullPad.Dispose();battlePad.Dispose();retryPad.Dispose();
         if(GodotObject.IsInstanceValid(world)){world.Draw-=WorldDraw;world.QueueFree();}
         if(GodotObject.IsInstanceValid(desk)){desk.GuiInput-=Click;desk.Draw-=CenterDraw;desk.QueueFree();}
         worldInk.Dispose();deskInk.Dispose();

@@ -65,11 +65,13 @@ internal sealed partial class Bridge
         }catch(Exception e){Stats.Issue("续战预检不可用",e);return false;}
     }
 
-    // Called only on the dedicated second click, BEFORE QuickRestart can
-    // synchronously dispose the old room. The ordinary button never arms it.
-    internal bool PrepareHandoff()
+    // The hub still requires its second click. The separate lethal-rail
+    // gesture may only request continuation of a previously stopped pilot.
+    internal bool PrepareHandoff()=>CanOfferHandoff() && AttachHandoff();
+
+    bool AttachHandoff()
     {
-        if(!CanOfferHandoff())return false;
+        if(handoff!=null)return false;
         try{
             if(rematch.PendingTicket is not { } token || rematch.Opening is not FightKey opening ||
                RunSession.State is not {Players.Count:1} run)return false;

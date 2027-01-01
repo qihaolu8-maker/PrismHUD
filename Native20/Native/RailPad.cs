@@ -97,7 +97,7 @@ internal sealed partial class StagePort
                 if(start is not { } permit || !permit.Same(live))return;
                 // Consume both regions before dispatch. Re-entry and the
                 // second half of a double-click cannot toggle another mode.
-                stage.fullPad.Hide();stage.battlePad.Hide();
+                stage.fullPad.Hide();stage.battlePad.Hide();stage.retryPad.Hide();
                 b.RailAct(permit);
             }catch(Exception ex){Fault(ex);}
         }

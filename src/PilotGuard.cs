@@ -360,7 +360,7 @@ internal static class PilotGuard
             $"致命风险 · 生命 {live.HP} · 估损 {live.LossText}":live.Unreadable>0?
             $"意图未核实 · {live.Unreadable} 项无法读取":"战斗状态尚未就绪"));
         Halt(!live.Complete?"意图未核实，已暂停结束回合":
-            ui.RememberLethal(player,live)?"已暂停 · 手动重启本房间后换打法":"有致命风险，已暂停结束回合");
+            ui.RememberLethal(player,live)?"已暂停 · 已记录路线，重启后尝试换牌":"有致命风险，已暂停结束回合");
     }
 
     static bool Allow(Player __0,Decision __1,ref int __2)

@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("4.2.0.0")]
+[assembly: AssemblyVersion("4.3.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -92,6 +92,7 @@ public static class Plugin
             next = now + 45;
             QuickWarm.Observe();
             source.ObserveDefeat();
+            source.PollRailRestart(now);
             if (!source.Layer.Visible)
             {
                 source.TickHandoff(now);

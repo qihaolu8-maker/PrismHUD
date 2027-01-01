@@ -75,7 +75,7 @@ namespace Sts2Headless
     internal enum ActionKind{PlayCard,EndTurn}
     internal enum DecisionKind{Combat}
     internal record Choice(ActionKind Kind,object A,object B);
-    internal record Decision(List<Choice> Choices);
+    internal record Decision(List<Choice> Choices,DecisionKind Kind=DecisionKind.Combat);
 }
 namespace PrismHUD
 {

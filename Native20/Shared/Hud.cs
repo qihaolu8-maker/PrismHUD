@@ -91,7 +91,9 @@ internal sealed partial class Skin
     internal static bool Forecast(Situation s)=>s.Battle&&s.ForecastEnabled&&s.Hit.PlayerTurn&&!s.Short;
     internal static float HintHeight(Situation s)=>s.Near||s.ContextHint.Length>0?
         s.Notice.Length>0||s.SelfHitPreview?36:32:0;
-    internal static float RailHeight(Situation s)=>50+HintHeight(s)+(Forecast(s)?31:0)+34;
+    internal const float RetryHeight=52;
+    internal static R RetrySlot(Situation s)=>new(RailWidth(s)-118,50+HintHeight(s)+7,110,39);
+    internal static float RailHeight(Situation s)=>50+HintHeight(s)+(s.RetryRow?RetryHeight:0)+(Forecast(s)?31:0)+34;
     internal static float ShortcutSpan(float width)=>width<450?100:117;
     internal static R Shortcut(Situation s,int index){
         float span=ShortcutSpan(RailWidth(s));
