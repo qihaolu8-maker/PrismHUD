@@ -85,7 +85,7 @@ internal sealed partial class Bridge
             int Base(string key)=>c.DynamicVars.TryGetValue(key,out var x) &&
                 x.BaseValue is >0 and <=100000?(int)x.BaseValue:0;
             var fx=ModFacts.Enchantments(c);
-            int target=-1,hp=0,damage=0,guard=0,shield=0,slippery=0,explosive=0;
+            int target=-1,hp=0,damage=0,guard=0,shield=0,slippery=0,explosive=0,cap=0;
             bool vulnerable=false,apply=false;
             string enemy="",key=c.Id.Entry;
             bool basic=c.IsBasicStrikeOrDefend || key is "LEAP" or "DEFLECT" or "TWIN_STRIKE";
@@ -107,17 +107,18 @@ internal sealed partial class Bridge
                        foe.CombatId.Value>int.MaxValue)return null;
                     shield=foe.Block;
                     foreach(var power in foe.Powers){
-                        if(power is not (SlipperyPower or ExplosivePower)){
-                            if(power.Id.Entry is "SLIPPERY_POWER" or "EXPLOSIVE_POWER")return null;
+                        if(power is not (SlipperyPower or ExplosivePower or HardToKillPower)){
+                            if(power.Id.Entry is "SLIPPERY_POWER" or "EXPLOSIVE_POWER" or "HARD_TO_KILL_POWER")return null;
                             continue;
                         }
                         if(!ReferenceEquals(power.Owner,foe) || !power.IsVisible ||
                            power.Amount is <=0 or >1000000)return null;
                         if(power is SlipperyPower && slippery==0)slippery=power.Amount;
                         else if(power is ExplosivePower && explosive==0)explosive=power.Amount;
+                        else if(power is HardToKillPower && cap==0)cap=power.Amount;
                         else return null;
                     }
-                    if(slippery>0 || explosive>0)verified=false;
+                    if(slippery>0 || explosive>0 || cap>0)verified=false;
                 }
                 target=(int)foe.CombatId.Value;enemy=Clean(foe.Name)+" #"+foe.CombatId;
                 hp=foe.CurrentHp+foe.Block;
@@ -130,7 +131,7 @@ internal sealed partial class Bridge
             if(!preview && !verified)continue;
             actions.Add(new(index,Clean(c.Title),cost,Math.Max(0,stars),damage,guard,target,enemy,hp,
                 Hits:hits,AppliesVulnerable:apply,Vulnerable:vulnerable,HpCost:Base("HpLoss"),Verified:verified,ChoiceIndex:i,
-                TargetBlock:shield,Slippery:slippery,Explosive:explosive));
+                TargetBlock:shield,Slippery:slippery,Explosive:explosive,Cap:cap));
         }
         if(!preview && actions.Count>18)return null;
         return new(live,hand.Stars,actions,Math.Min(ModFacts.CardPlaysLeft(p),live.DreadLimit??int.MaxValue));

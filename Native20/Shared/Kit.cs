@@ -34,7 +34,8 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal bool CandleCost {get;init;}
     internal bool CandleReviewing {get;init;}
     internal ActionCost? CostPreview {get;init;}
-    internal bool SeparateLoss=>Battle && (SelfHitPreview || CandleCost || CostPreview.HasValue);
+    internal BlastReport Blast {get;init;}
+    internal bool SeparateLoss=>Battle && (SelfHitPreview || CandleCost || CostPreview.HasValue || Blast!=null);
     internal bool ProtectedEvent {get;init;}
     internal int StoppedMode {get;init;}
     internal bool Rechecking {get;init;}
@@ -48,7 +49,7 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal bool RetryReady {get;init;}
     internal string RetryHint {get;init;}="";
     internal bool RetryRow=>EndRisk && Hit.Level==Danger.Lethal && (RetryReady || RetryHint.Length>0);
-    internal bool Guarded=>ProtectedEvent||EndRisk;
+    internal bool Guarded=>ProtectedEvent||EndRisk||Blast?.Review==true;
     internal bool Discard=>Potion.StartsWith("弃置",StringComparison.Ordinal);
     internal bool Near=>Compare && !Guarded && Journey==null && Tactic.Length==0 && !Short && HasPick && Options.Length>=2 &&
         Intent is Intent.Play or Intent.Grid or Intent.Shop && Potion.Length==0 &&

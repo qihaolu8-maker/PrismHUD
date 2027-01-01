@@ -9,16 +9,16 @@ namespace PrismHUD;
 internal readonly record struct HandStep(int Slot,string Name,int Cost,int Stars,int Damage,int Block,
     int Target,string Enemy,int Endurance,int Hits=1,bool AppliesVulnerable=false,bool Vulnerable=false,
     bool Potion=false,int Heal=0,int HpCost=0,bool Verified=false,int ChoiceIndex=-1,
-    int TargetBlock=0,int Slippery=0,int Explosive=0)
+    int TargetBlock=0,int Slippery=0,int Explosive=0,int Cap=0)
 {
     public string Label=>Name+(Target<0?"":" → "+Enemy);
     internal bool Valid(int energy,int stars)=>Slot is >=0 and <64 && Cost>=0 && Cost<=energy &&
         Stars>=0 && Stars<=stars && Damage is >=0 and <=100000 && Block is >=0 and <=100000 &&
         Hits is >=1 and <=100 && Heal is >=0 and <=100000 && HpCost>=0 &&
         (Damage>0 || Block>0 || Heal>0 || AppliesVulnerable) &&
-        TargetBlock>=0 && Slippery>=0 && Explosive is >=0 and <=1000000 &&
+        TargetBlock>=0 && Slippery>=0 && Cap>=0 && Explosive is >=0 and <=1000000 &&
         (Target>=0 ? Endurance>TargetBlock : !AppliesVulnerable && Damage==0 && TargetBlock==0 && !Reactive);
-    internal bool Reactive=>Slippery>0 || Explosive>0;
+    internal bool Reactive=>Slippery>0 || Explosive>0 || Cap>0;
     internal bool Additive(bool dread)=>!AppliesVulnerable && HpCost==0 && !(dread && Reactive);
 
     // Endurance is HP + block. Only hits *through* the shield spend a layer.
@@ -28,15 +28,19 @@ internal readonly record struct HandStep(int Slot,string Name,int Cost,int Stars
         slipped=0;
         int per=boosted?Damage+Damage/2:Damage;
         if(per==0)return 0;
-        if(dread && Slippery>0){
+        if(dread && (Slippery>0 || Cap>0)){
             int prior=Endurance-left;
             int shield=Math.Max(0,TargetBlock-prior);
             int layers=Slippery-Math.Max(0,prior-TargetBlock);
             int through=Hits-shield/per;
-            if(layers>0 && through>0){
-                slipped=Math.Min(left-shield,Math.Min(layers,through));
-                return Math.Min(left,shield+slipped+(through-slipped)*per);
-            }
+            if(through<=0)return Math.Min(left,per*Hits);
+            // Hard to Kill caps each HP hit, not the portion spent on block.
+            // The first penetrating strike may already have paid some shield.
+            int capped=Cap>0?Math.Min(Cap,per):per;
+            slipped=Math.Min(left-shield,Math.Min(Math.Max(0,layers),through));
+            int loss=slipped>0?slipped+(through-slipped)*capped:
+                Math.Min(capped,per-shield%per)+(through-1)*capped;
+            return shield+Math.Min(left-shield,loss);
         }
         return Math.Min(left,per*Hits);
     }
@@ -93,7 +97,7 @@ internal sealed class TurnStudy
         Truncated=hand.Length>MaxRows;
         if(Truncated)hand=hand[..MaxRows];
         if(hit.InDread && hand.Where(x=>x.Target>=0).GroupBy(x=>x.Target).Any(group=>
-            group.Select(x=>(x.Endurance,x.TargetBlock,x.Slippery,x.Explosive,x.Vulnerable)).Distinct().Skip(1).Any()))return;
+            group.Select(x=>(x.Endurance,x.TargetBlock,x.Slippery,x.Explosive,x.Vulnerable,x.Cap)).Distinct().Skip(1).Any()))return;
         Count=hand.Where(s=>!s.Potion).Select(s=>s.Slot).Distinct().Count();
         Bottles=hand.Where(s=>s.Potion).Select(s=>s.Slot).Distinct().Count();
         var line=new HandStep[Depth];

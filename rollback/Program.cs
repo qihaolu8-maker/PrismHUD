@@ -7,13 +7,13 @@ using System.Text;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("PrismHUD Offline Rollback")]
-[assembly: AssemblyVersion("5.2.0.0")]
+[assembly: AssemblyVersion("5.2.1.0")]
 
 namespace PrismRecovery
 {
     public static class Bundle
     {
-        const string Title = "棱镜 · 离线回退 5.2.0 → 5.1.0";
+        const string Title = "棱镜 · 离线回退 5.2.1 → 5.2.0";
         static byte[] Embedded(string name)
         {
             using (var stream = typeof(Bundle).Assembly.GetManifestResourceStream(name))
@@ -47,13 +47,13 @@ namespace PrismRecovery
                     picker.DereferenceLinks = false;
                     if (picker.ShowDialog() != DialogResult.OK) return;
                     string location = Path.Combine(Path.GetDirectoryName(picker.FileName),"mods","PrismHUD");
-                    if (MessageBox.Show("备份当前模组并恢复 5.1.0？\n\n" + location +
+                    if (MessageBox.Show("备份当前模组并恢复 5.2.0？\n\n" + location +
                         "\n\n仅替换棱镜的 3 个文件。不改设置或存档。", Title, MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                     var checks = Manifest().Split('\n');
                     string backup = Restore.Apply(picker.FileName, checks[0], checks[1], Files(), Busy);
-                    MessageBox.Show(backup == null ? "已经是 5.1.0，未更改文件。" :
-                        "已恢复并核验 5.1.0。\n\n原模组备份：\n"+backup, Title);
+                    MessageBox.Show(backup == null ? "已经是 5.2.0，未更改文件。" :
+                        "已恢复并核验 5.2.0。\n\n原模组备份：\n"+backup, Title);
                 }
             }
             catch (Exception error)

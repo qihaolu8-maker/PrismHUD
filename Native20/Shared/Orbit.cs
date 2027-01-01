@@ -8,12 +8,12 @@ internal sealed partial class Skin
 {
     const string Ice="97CBFF", Sea="78E8C1", Night="071420", Steel="8DABBE";
     enum Glyph { Blade, Hourglass, Cards, Shop, Choice, Bottle, Shield, Warning, Lock, Focus, Branch }
-    static Glyph Mark(Situation s)=>s.ProtectedEvent?Glyph.Shield:s.EndRisk||s.CandleReviewing?Glyph.Warning:
+    static Glyph Mark(Situation s)=>s.ProtectedEvent?Glyph.Shield:s.EndRisk||s.CandleReviewing||s.Blast?.Review==true?Glyph.Warning:
         s.Potion.Length>0?Glyph.Bottle:s.Intent switch{
             Intent.Shop or Intent.Blitz=>Glyph.Shop,Intent.Grid=>Glyph.Cards,
             Intent.End=>Glyph.Hourglass,Intent.Play=>Glyph.Blade,_=>Glyph.Choice
         };
-    string Tint(Situation s)=>s.ProtectedEvent?Sea:s.CandleReviewing||s.Discard||s.EndRisk&&s.Hit.Level==Danger.Lethal?
+    string Tint(Situation s)=>s.ProtectedEvent?Sea:s.CandleReviewing||s.Discard||s.Blast?.Review==true||s.EndRisk&&s.Hit.Level==Danger.Lethal?
         Coral:s.Intent is Intent.End or Intent.Blitz?Sun:Key;
 
     // All glyphs share a 24-unit square. Lines stay crisp at the HUD zoom;
@@ -89,6 +89,7 @@ internal sealed partial class Skin
     static string RailLabel(Situation s)
     {
         if(s.CandleReviewing)return "自伤保护";
+        if(s.Blast?.Review==true)return "爆炸复核";
         if(s.ProtectedEvent)return "事件保护";
         if(s.EndRisk)return s.Hit.Level==Danger.Lethal?"致命风险":"回合复核";
         if(s.Loading)return "模型准备";
@@ -197,6 +198,7 @@ internal sealed partial class Skin
             d.T(sub,x+31,my,bar-x-35,14,tone,Face,-1);
             d.L(bar,my-7,bar,my+7,tone+"54");
             d.T(message,bar+11,my,right-bar-(s.Near?92:22),15,
+                s.Blast is {Review:true} blast && message==blast.Summary ||
                 s.CostPreview is {Risk:true} cost && message==cost.Line?Coral:notice?Sun:Silver,Typeface.UI,-1);
             yy+=h;
         }
@@ -287,7 +289,7 @@ internal sealed partial class Skin
         d.Circle(new(cut+13,mid),5.5f,color+"27");d.Circle(new(cut+13,mid),3,color);
         // The short rail already marks the active F7/F8 key. Reuse its
         // redundant status caption, but never the pause or consent region.
-        bool iconOnly=small && s.CostPreview.HasValue && !paused && !s.Rechecking &&
+        bool iconOnly=small && (s.CostPreview.HasValue || s.Blast!=null) && !paused && !s.Rechecking &&
             s.Signal.Light is PilotLight.Ready or PilotLight.Driving;
         float stateWidth=iconOnly?0:small?71:90;
         if(!iconOnly)d.T(state,cut+23,mid,stateWidth,14,color,Typeface.Bold,-1);
@@ -295,6 +297,7 @@ internal sealed partial class Skin
         if(s.Loading)detail=s.LoadMs>=5000?"正在初始化":"请稍候";
         else if(s.InferenceMs>=300 && !s.Guarded)detail=$"推理 {s.InferenceMs/1000d:0.0} 秒";
         else if(s.Intent==Intent.Shop && s.Price is int cost && cost<=s.Gold)detail=$"买后剩 {s.Gold-cost} 金";
+        else if(s.Blast!=null)detail=small&&!iconOnly?"":s.Blast.Short;
         else if(s.CostPreview is { } immediate)detail=small&&!iconOnly?"":immediate.Compact;
         else if(s.SeparateLoss && s.ForecastEnabled)detail="估损未计自伤";
         else if(s.Battle && s.ForecastEnabled && s.Hit.PlayerTurn)
@@ -303,6 +306,7 @@ internal sealed partial class Skin
         else detail=s.Latency=="未采集"?"":s.Latency;
         float start=cut+24+stateWidth;
         d.T(detail,start,mid,x+w-start-9,14,s.Intent==Intent.Shop?Sun:
-            s.EndRisk||s.CostPreview is {Risk:true}?Coral:s.CostPreview.HasValue?Sun:Silver,Typeface.Bold,1);
+            s.EndRisk||s.Blast?.Review==true||s.CostPreview is {Risk:true}?Coral:
+            s.CostPreview.HasValue || s.Blast!=null?Sun:Silver,Typeface.Bold,1);
     }
 }

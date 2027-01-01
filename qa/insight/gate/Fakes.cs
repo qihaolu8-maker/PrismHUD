@@ -202,7 +202,10 @@ namespace PrismHUD {
         public string Explosion {get;set;}
         public Threat CurrentThreat(Player p)=>DreadHit??CombatReadout.Read(p);
         public bool SlothLimitReached(Player p)=>SlothSpent;
-        public string BlastCaution(Player p,Decision menu,int index)=>Explosion;
+        public string ExplosionKey="";
+        public string BlastCaution(Player p,Decision menu,int index,out string key){
+            key=ExplosionKey;return Explosion;
+        }
         public bool ValidateTactic(Player p,Decision d,ref int i,out bool rescue){
             if(Remap.HasValue)i=Remap.Value;
             rescue=Rescue;return true;

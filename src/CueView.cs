@@ -106,7 +106,8 @@ internal sealed partial class View
     void RefreshCue()
     {
         var previous=cue;
-        bool available=!settingsOpen && (!b.ModelLoading || b.Shop!=null || b.Guide!=null);
+        bool available=!settingsOpen && b.BlastPreview?.Review!=true &&
+            (!b.ModelLoading || b.Shop!=null || b.Guide!=null);
         cue=available && potionCue ? b.ReadPotion() : null;
         if(available && optionCue)cue??=b.ReadOption();
         if(available && b.Manual.Length==0)

@@ -1,8 +1,6 @@
 using System;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Entities.Creatures;
-using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using Sts2Headless;
 
@@ -31,23 +29,16 @@ internal sealed partial class Bridge
         ReferenceEquals(RunSession.TrySoloPlayer(run),p) && p.Creature.GetPower<SlothPower>() is { } sloth &&
         sloth.DisplayAmount>=sloth.Amount;
 
-    internal string BlastCaution(Player p,Decision menu,int index)
+    internal string BlastCaution(Player p,Decision menu,int index,out string signature)
     {
-        if(menu.Kind!=DecisionKind.Combat || menu.Choices[index] is not
-           {Kind:ActionKind.PlayCard,B:Creature {IsEnemy:true,IsAlive:true} enemy} ||
+        signature="";
+        if(menu?.Kind!=DecisionKind.Combat || (uint)index>=(uint)menu.Choices.Count ||
            RunSession.State is not {GameMode:GameMode.Dread,Players.Count:1} run ||
-           !ReferenceEquals(p,RunSession.TrySoloPlayer(run)) ||
-           !ReferenceEquals(enemy.CombatState,p.Creature.CombatState) ||
-           enemy.GetPower<ExplosivePower>() is not {Amount:>0} blast ||
-           PilotGuard.Sample(p).Screen is not NCombatRoom room)return null;
-        var hit=CurrentThreat(p);
-        if(!hit.Complete || hit.UnclearDread || !hit.InDread)
-            return "恐惧 · 爆炸伤害待核实，请先确认目标";
-        var input=ReadTurn(p,room,menu,hit,true,index);
-        if(input!=null)foreach(var step in input.Actions){
-            if(step.ChoiceIndex!=index)continue;
-            return DreadRules.ReviewKill(hit,step)?$"恐惧 · 击杀可能触发 {step.Explosive} 点致命爆炸，请先确认":null;
-        }
-        return blast.Amount>=(long)hit.HP+hit.Block?"恐惧 · 爆炸可能致命，当前伤害未核实":null;
+           !ReferenceEquals(p,RunSession.TrySoloPlayer(run)))return null;
+        var input=BlastReader.Read(p,menu.Choices[index]);
+        if(input==null)return null;
+        var result=BlastRisk.Evaluate(input);
+        signature=result?.Stale==true?null:BlastRisk.Signature(input);
+        return result?.Caution;
     }
 }

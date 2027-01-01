@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("5.2.0.0")]
+[assembly: AssemblyVersion("5.2.1.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -348,10 +348,12 @@ internal sealed partial class Bridge
     }
 
     internal ActionCost? CostPreview {get;private set;}
+    internal BlastReport BlastPreview {get;private set;}
 
     internal void Read()
     {
         CostPreview=null;
+        BlastPreview=null;
         CandleCost=CandleReviewing=false;
         PlanHint="";
         bool hadJourney=Journey!=null;
@@ -496,6 +498,7 @@ internal sealed partial class Bridge
         }
         ReadBottleWarning(now);
         if(SelfHitPreview)ReadCostPreview();
+        PreviewExplosions();
         if(InCombat && Paused.Length==0 && string.IsNullOrEmpty(SupplyNote) && !SelfHitPreview &&
            !Thinking && !AwaitingScreen)Paused=Forecast.DreadNote;
         if(ReferenceEquals(scoresSeen,scores) && previous==primary && previousOthers==alternatives) return;
@@ -513,5 +516,22 @@ internal sealed partial class Bridge
            !(CandleCost || SelfHitPreview) || Sts2Headless.RunSession.State is not { } run)return;
         CostPreview=CostProof.Read(Sts2Headless.RunSession.TryAdvicePlayer(run),Forecast,CurrentAdvice());
         if(CostPreview is {Curse:false} cost && !PilotGuard.Confirmation.Waiting)SupplyNote=cost.Line;
+    }
+
+    void PreviewExplosions()
+    {
+        if(!Solo || !InCombat || Thinking || AwaitingScreen || PulseRefreshing ||
+           !Forecast.InDread || !Forecast.PlayerTurn || PilotGuard.Confirmation.Waiting ||
+           Forecast.MaxBlast<=0 && !Forecast.UnclearDread ||
+           CurrentAdvice() is not {Kind:Sts2Headless.ActionKind.PlayCard or Sts2Headless.ActionKind.UsePotion} pick ||
+           Sts2Headless.RunSession.State is not { } run ||
+           Sts2Headless.RunSession.TrySoloPlayer(run) is not { } p)return;
+        var input=BlastReader.Read(p,pick);
+        if(input==null || input.Hp!=Forecast.HP || input.Block!=Forecast.Block ||
+           BlastRisk.Evaluate(input) is not {Stale:false} preview)return;
+        BlastPreview=preview;
+        // The combined value already includes the bottle's own cost.
+        CostPreview=null;
+        if(Paused.Length==0)Paused=preview.Summary;
     }
 }

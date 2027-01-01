@@ -86,7 +86,13 @@ public static class GateCases
             Check(prompt.Approve(prompt.Pending,Time.Now),"approve only one blast risk");
             ui.Explosion="恐惧 · 击杀可能触发 9 点致命爆炸，请先确认";
             Check(!Try(play)&&!prompt.Armed && prompt.Pending?.Brief.Why==ui.Explosion,"updated blast cannot reuse confirmation");
+            Check(prompt.Approve(prompt.Pending,Time.Now),"approve exact target configuration");
+            ui.ExplosionKey="new creature, same total";
+            Check(!Try(play)&&!prompt.Armed,"same sum with other targets requires new approval");
             Check(prompt.Approve(prompt.Pending,Time.Now)&&Try(play)&&!prompt.Waiting,"current confirmation applies once");
+            ui.ExplosionKey=null;
+            Check(!Try(play with{})&&!ui.Driving&&!prompt.Waiting,"expired blast binding is never confirmable");
+            ui.ExplosionKey="";
             ui.Explosion=null;
         }
         ui.FullActive=false;
@@ -149,10 +155,40 @@ public static class GateCases
         Reset();
         Check(Try(Use(foe))&&source.LastTarget==foe&&ui.Driving,"pass intended enemy unchanged");
         source.TargetType=TargetType.AllEnemies;
+        foreach(bool full in new[]{false,true}){
+            Reset();ui.FullActive=full;
+            ui.Explosion="爆炸 ×3 · 共 9 点 · 可能致命，先核对";
+            ui.ExplosionKey="1:2:3";
+            var area=Use();
+            Check(!Try(area) && ui.Driving && consent.Pending?.Brief.Why==ui.Explosion,
+                "F7/F8: group blast from a potion is reviewed");
+            Check(consent.Approve(consent.Pending,Time.Now),"approve one splash");
+            ui.ExplosionKey="2:3:4";
+            Check(!Try(area)&&!consent.Armed&&consent.Pending?.BottleSlot==0,"replacement enemies require new consent");
+            Check(consent.Approve(consent.Pending,Time.Now)&&Try(area)&&!consent.Waiting,"approved exact splash");
+            ui.Explosion=null;ui.ExplosionKey="";
+        }
+        Reset();ui.FullActive=false;
         ui.Policy.Change(Channel.Potion,Rule.Ask);
         Check(!Try(Use())&&consent.Pending?.BottleSlot==0&&ui.Driving,"first-slot area potion waits for permission");
         p.PotionSlots[0]=null;p.PotionSlots[1]=source;PilotGuard.Sync();
         Check(!ui.Driving&&!consent.Waiting,"moving the potion invalidates confirmation");
+        p.PotionSlots[0]=source;p.PotionSlots[1]=null;
+        foreach(bool full in new[]{false,true}){
+            Reset();ui.FullActive=full;
+            ui.Explosion="爆炸 ×3 · 共 9 点 · 可能致命，先核对";
+            ui.ExplosionKey="1:2:3";
+            var area=Use();
+            Check(!Try(area)&&consent.Pending?.Brief.Why==ui.Explosion && ui.Driving,
+                "dangerous potion application prompts before dispatch");
+            Check(consent.Approve(consent.Pending,Time.Now),"explicit area consent");
+            ui.ExplosionKey="1:3:4";
+            Check(!Try(area)&&!consent.Armed,"changed group does not inherit potion approval");
+            Check(consent.Approve(consent.Pending,Time.Now)&&Try(area)&&!consent.Waiting,"current area decision approved once");
+            ui.Explosion=null;ui.ExplosionKey="";
+        }
+        Reset();ui.FullActive=false;
+        p.PotionSlots[0]=null;p.PotionSlots[1]=source;
         // Probe Controller.Apply's real gate. Try does not actually drink a
         // potion: a new model decision still points to the same test bottle.
         var foul=new FoulPotion {TargetType=TargetType.AllEnemies};

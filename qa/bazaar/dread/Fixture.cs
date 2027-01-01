@@ -161,9 +161,17 @@ namespace PrismHUD {
         internal bool Solo=true;
         internal Threat Sample=new Threat(8,60,3,2,0,1,0,0,true){Turn=1};
         internal Threat CurrentThreat(Player p)=>WithDread(p,Sample);
-        internal HandStep? Aim;
-        internal record Input(HandStep[] Actions);
-        Input ReadTurn(Player p,object room,Sts2Headless.Decision m,Threat t,bool preview,int i)=>
-            preview && Aim.HasValue?new([Aim.Value]):null;
+        internal HandStep? Aim {get=>BlastReader.Step;set=>BlastReader.Step=value;}
+        internal string BlastCaution(Player p,Sts2Headless.Decision menu,int index)=>BlastCaution(p,menu,index,out _);
+    }
+    // The SDK capture is independently covered by qa/blast/reader.
+    internal static class BlastReader {
+        internal static HandStep? Step;
+        internal static BlastInput Read(Player p,Sts2Headless.Choice pick){
+            if(pick.B is not Creature foe || foe.CombatState!=p.Creature.CombatState ||
+               foe.GetPower<MegaCrit.Sts2.Core.Models.Powers.ExplosivePower>() is not { } blast)return null;
+            return new(p.Creature.CurrentHp,p.Creature.Block,0,0,false,false,Step==null,Step?.Damage??0,1,
+                [new(foe.CombatId.Value,foe.Name,Step?.Endurance??5,0,Step?.Slippery??0,blast.Amount)]);
+        }
     }
 }

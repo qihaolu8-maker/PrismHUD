@@ -61,6 +61,7 @@ namespace MegaCrit.Sts2.Core.Entities.Players {
 namespace MegaCrit.Sts2.Core.Models.Powers {
     internal sealed record SlipperyPower(int Layers):Unit("SLIPPERY_POWER",Layers);
     internal sealed record ExplosivePower(int Damage):Unit("EXPLOSIVE_POWER",Damage);
+    internal sealed record HardToKillPower(int Damage):Unit("HARD_TO_KILL_POWER",Damage);
 }
 namespace MegaCrit.Sts2.Core.Models {
     internal record Unit(string Entry,int Amount=0){

@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 5.2.0 · 恐惧模式与商店试算",
+  "name": "棱镜 5.2.1 · 恐惧爆炸复核",
   "author": "Prism HUD",
-  "description": "指挥台新增恐惧模式领地分析、普通商店试算篮与消费复盘；战斗估损与出牌推演纳入可核实的恐惧效果。",
-  "version": "5.2.0",
+  "description": "核对群攻和伤害药水触发的多次爆炸，合并格挡与自伤。致命或无法核实的高风险操作需要重新确认。",
+  "version": "5.2.1",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

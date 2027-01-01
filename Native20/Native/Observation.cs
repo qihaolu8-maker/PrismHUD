@@ -147,6 +147,8 @@ internal sealed partial class Bridge
             ProtectedEvent=screen is NEventRoom && AdvisorCompat.Events?.Fixed!=null,
             Compare=!abbreviated && !potion && PairCurrent(),
             Limit=SupplyNote,SelfHitPreview=SelfHitPreview,CandleCost=CandleCost,CandleReviewing=CandleReviewing,
+            Blast=intent==Intent.Play && !loading && !Thinking && !AwaitingScreen &&
+                !CandleReviewing && !PilotGuard.Confirmation.Waiting && actions.Length>0 ? BlastPreview:null,
             // Only the live combat pick can own a resource preview. A
             // replacement, stale loading row or grid selection cannot.
             CostPreview=intent==Intent.Play && !loading && !Thinking && !AwaitingScreen &&

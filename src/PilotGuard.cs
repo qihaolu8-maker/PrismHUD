@@ -436,8 +436,12 @@ internal static class PilotGuard
             bool askEnd=holding && end && !reserve.ObservedPlay(__0);
             if(askEnd && rule==Rule.Auto)rule=Rule.Ask;
             string caution=FoulGuard.Caution(__0,action);
-            if(ui.Policy.Guard && action.Kind==ActionKind.PlayCard && rule!=Rule.Manual)
-                caution=ui.BlastCaution(__0,__1,__2);
+            string blastKey="";
+            if(ui.Policy.Guard && action.Kind is ActionKind.PlayCard or ActionKind.UsePotion && rule!=Rule.Manual){
+                string explosion=ui.BlastCaution(__0,__1,__2,out blastKey);
+                if(blastKey==null){Halt("爆炸目标或动作已改变，已暂停");return false;}
+                if(explosion!=null)caution=explosion;
+            }
             if(caution==null && !rescue && ui.Solo && ui.Policy.Guard && rule!=Rule.Manual &&
                __1.Kind==DecisionKind.Combat && action.Kind==ActionKind.UsePotion &&
                PotionEconomy.Evaluate(__0,action,ui.CurrentThreat(__0)) is {Ask:true} opinion)
@@ -473,7 +477,7 @@ internal static class PilotGuard
             if(caution!=null)brief=brief with {Why=caution};
             if(askEnd)brief=brief with {Why="留药后建议直接结束回合，请单独确认"};
             var stamp=new ActionStamp(Current,run.CurrentRoom,__0,action.A,action.B,ui.FrameIdentity(__1),
-                $"{__1.Kind}|{action.Kind}|{__2}|{action.Key}|{action.Label}|{action.F0}|{planAsk}",__1.Selected,turn?.TurnNumber??0,
+                $"{__1.Kind}|{action.Kind}|{__2}|{action.Key}|{action.Label}|{action.F0}|{planAsk}|{blastKey}",__1.Selected,turn?.TurnNumber??0,
                 __0.Creature.CurrentHp,__0.Creature.Block,turn?.Energy??0,__0.Gold,__1.Choices.Count,
                 bottleSlot,action.Kind==ActionKind.DiscardPotion){
                     Brief=brief,CanReserve=bottleSlot>=0 && !rescue && OfferReserve(__0,__1)};

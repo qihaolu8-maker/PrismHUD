@@ -47,8 +47,9 @@ internal sealed partial class View
         Text(f.Caption,25,y+21,82,15,accent,heavy);
         string hp=f.HP<=0?"—":$"{f.HP} → {f.Remaining?.ToString()??"?"}";
         var cost=b.CostPreview;
-        Text(cost?.Compact??(b.CandleCost?"估损未计自伤":(b.SelfHitPreview?"未用药 ":"生命 ")+hp),103,y+21,W-206,15,
-            cost?.Risk==true?Red:b.CandleCost || cost!=null?Amber:White,heavy,HorizontalAlignment.Center);
+        var blast=b.BlastPreview;
+        Text(blast?.Short??cost?.Compact??(b.CandleCost?"估损未计自伤":(b.SelfHitPreview?"未用药 ":"生命 ")+hp),103,y+21,W-206,15,
+            blast?.Review==true || cost?.Risk==true?Red:b.CandleCost || cost!=null || blast!=null?Amber:White,heavy,HorizontalAlignment.Center);
         Text(f.PlayerTurn?$"能量 {f.Energy}":"—",W-96,y+21,78,15,Sky,heavy,HorizontalAlignment.Right);
         float width=(W-36)/3;
         void Metric(int index,string name,string value,Color color)
@@ -60,7 +61,7 @@ internal sealed partial class View
         }
         Metric(0,"来袭",f.Damage,White);
         Metric(1,"格挡",f.HP>0?f.Block.ToString():"—",Sky);
-        Metric(2,cost!=null?"敌袭":"估损",f.LossText,accent);
+        Metric(2,cost!=null||blast!=null?"敌袭":"估损",f.LossText,accent);
         Rect(18,y+75,W-36,4,Edge);
         if(f.MaxHP>0)
         {
@@ -71,7 +72,7 @@ internal sealed partial class View
         }
         string note=b.SelfHitPreview?"上方为用药前战况，估损未计药水自伤":f.Details?.Line ?? (f.Complete?"按可见意图估算 · 未计额外效果":
             f.PlayerTurn?"存在未知意图，暂不推算损血":"结算中 · 等待玩家回合");
-        Text(cost?.Line??note,18,y+94,W-36,14,cost?.Risk==true?Red:cost!=null?Amber:
+        Text(blast?.Summary??cost?.Line??note,18,y+94,W-36,14,blast?.Review==true||cost?.Risk==true?Red:cost!=null||blast!=null?Amber:
             f.Details?.KillCount>0?new Color("D7B7FF"):Muted,sans,HorizontalAlignment.Center);
     }
     void DrawConsent()

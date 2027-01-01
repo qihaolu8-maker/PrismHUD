@@ -206,14 +206,14 @@ internal sealed class BranchSearch
         var hand=new HandStep[offers.Count];
         int count=0;
         bool additive=true;
-        var foes=new Dictionary<int,(int Life,bool Vulnerable,int Shield,int Slippery,int Explosive)>();
+        var foes=new Dictionary<int,(int Life,bool Vulnerable,int Shield,int Slippery,int Explosive,int Cap)>();
         for(int i=0;i<hand.Length;i++){
             var s=offers[i];
             if(!s.Valid(hit.Energy,stars) || s.Target< -1 || s.ChoiceIndex<0 ||
                 s.Target<0 && (s.Endurance!=0 || s.Vulnerable))return new("候选数据不完整 · 不推演");
             if(!s.Potion && cardLimit==0)continue;
             if(s.Target>=0){
-                var target=(s.Endurance,s.Vulnerable,s.TargetBlock,s.Slippery,s.Explosive);
+                var target=(s.Endurance,s.Vulnerable,s.TargetBlock,s.Slippery,s.Explosive,s.Cap);
                 if(!foes.TryAdd(s.Target,target) && foes[s.Target]!=target || foes.Count>hit.EnemyCount)
                     return new("目标状态不一致 · 不推演");
             }
