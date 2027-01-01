@@ -149,6 +149,8 @@ namespace PrismHUD {
         internal bool Driving,FullActive,PulseRefreshing,CanDeepen=true;
         internal Decision rerouted;
         internal readonly TempoLog Audit=new();
+        internal FinishInput FinishSample;
+        internal FinishInput ReadFinish(Player p,NCombatRoom room,Decision d,Threat hit)=>FinishSample;
         internal Bridge ReadAdaptive(Player p)=>this;
         Threat WithDread(Player p,Threat hit)=>hit;
         internal bool Solo=true,PlannerReady=true,UnsafeSave,SaveProblem,Thinking,AwaitingScreen;
@@ -363,6 +365,50 @@ namespace PrismHUD {
             Check(Picks(saved[1]) && ui.Selected is {Robust:false},"unchanged ordinary tactical choice when all bands fail");
             Prepare(danger with{HP=5,Incoming=10});
             Check(Picks(saved[1]) && ui.Selected is {Robust:false,Rescue:true},"lethal rescue retains consent");
+            var finishing=hit with{HP=45,Energy=5,Incoming=6};
+            Prepare(finishing);
+            var hammer=new CardModel{Canonical=3,Type=CardType.Attack,Id=new("BLUDGEON"),
+                IsBasicStrikeOrDefend=false,TargetType=TargetType.AnyEnemy,DynamicVars=new(){{"Damage",new("Damage",42)}}};
+            var bash=new CardModel{Canonical=2,Type=CardType.Attack,Id=new("BASH"),
+                IsBasicStrikeOrDefend=false,TargetType=TargetType.AnyEnemy,DynamicVars=new(){{"Damage",new("Damage",10)}}};
+            p.Cards.Clear();p.Cards.AddRange([hammer,bash]);d=Options();
+            ui.Scores=[.48,.45,.07];
+            var rawPick=d.Choices[0];var nextPick=d.Choices[1];
+            var sample=new FinishInput(finishing,0,6,0,[new(7,"foe",59,0,6)],
+                [new(0,0,"hammer",3,0,7,42),new(1,1,"bash",2,0,7,10,ApplyVulnerable:true)]);
+            ui.FinishSample=sample;
+            foreach(bool full in new[]{true,false}){
+                ui.FullActive=full;ui.Driving=false;
+                Check(Picks(rawPick),"no takeover no change");
+                ui.Driving=true;
+                Check(Picks(nextPick) && ui.Selected is {Finish:true,Robust:false,Line.Steps.Length:2} &&
+                    ui.Selected.Reason.Contains("斩杀"),"complete kill outside additive planner");
+                index=0;
+                Check(ui.ValidateTactic(p,d,ref index,out rescue) && !rescue && index==1,
+                    "only first action submitted");
+                Revoke(()=>ui.FullActive=!full,"finish mode changed");ui.FullActive=full;
+                Revoke(()=>ui.FinishSample=sample with{Complete=false},"unknown mechanism");ui.FinishSample=sample;
+                Revoke(()=>ui.FinishSample=sample with{Enemies=[sample.Enemies[0] with{Artifact=1}]},"artifact");ui.FinishSample=sample;
+                Revoke(()=>ui.FinishSample=sample with{Enemies=[sample.Enemies[0] with{Revives=true}]},"revival");ui.FinishSample=sample;
+                Revoke(()=>ui.FinishSample=sample with{Strength=1},"changed damage source");ui.FinishSample=sample;
+                Revoke(()=>ui.Scores[2]=.06,"changed competing weight");ui.Scores[2]=.07;
+                Revoke(()=>ui.Policy.Guard=false,"finish disabled");ui.Policy.Guard=true;
+                Revoke(()=>ui.Policy.Tactics=1,"rescue only");ui.Policy.Tactics=2;
+                Revoke(()=>ui.Policy.Change(Channel.Battle,Rule.Ask),"requires manual consent");ui.Policy.Set(Preset.Auto);
+                Revoke(()=>ui.rerouted=d,"already on a retry fork");ui.rerouted=null;
+                Revoke(()=>PilotGuard.KeepingPotions=true,"potion reservation");PilotGuard.KeepingPotions=false;
+            }
+            ui.Scores=[.60,.33,.07];Check(Picks(rawPick),"no overrule on large gap");
+            ui.Scores=[.48,.45,.07];Prepare(finishing with{InDread=true});Check(Picks(rawPick),"Dread is display only");
+            Prepare(finishing with{HP=5});Check(Picks(rawPick),"do not turn possible death into an attack");
+            var cache=new FinishMemo();
+            var compare=cache.Compare(sample,false);
+            Check(ReferenceEquals(compare,cache.Compare(sample,false)) &&
+                !ReferenceEquals(compare,cache.Compare(sample,true)),"no cached authorization");
+            var cached=cache.Compare(sample,false);
+            sample.Enemies[0]=sample.Enemies[0] with{HP=80};
+            Check(!ReferenceEquals(cached,cache.Compare(sample,false)) && !cache.Compare(sample,false).Best.Full,
+                "in-place health change invalidates cached preview");
             return passed;
         }
     }

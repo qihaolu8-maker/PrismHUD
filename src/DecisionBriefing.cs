@@ -7,7 +7,7 @@ namespace PrismHUD;
 
 internal sealed partial class Bridge
 {
-    internal void ResetAudit(){Audit.Clear();memo.Clear();}
+    internal void ResetAudit(){Audit.Clear();memo.Clear();pilotFinish.Clear();}
     internal void StagePilot(Player p,Decision menu,int chosen,DecisionBrief brief){
         Audit.Cancel();
         if(selectedPlan is not { } plan || !ReferenceEquals(menu,plan.Menu) || plan.Rank.Index!=chosen ||

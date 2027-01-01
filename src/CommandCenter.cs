@@ -191,7 +191,7 @@ internal sealed partial class View
     void Activate(int id)
     {
         if(id==310 && settingsOpen){OpenCompass();return;}
-        if(page==Page.Compass && id is >=311 and <=521){CompassPress(id);return;}
+        if(page==Page.Compass && id is >=311 and <=549){CompassPress(id);return;}
         if(id==280 && (page==Page.Monitor || page==Page.Study && fieldTab==4)){EnterMods();return;}
         if(page==Page.Mods && id is 2 or 13 or >=281 and <=308){ModPress(id);return;}
         if(id==250 && page==Page.Monitor){ShowPage(Page.Versions);return;}
@@ -384,7 +384,7 @@ internal sealed partial class View
         Chip(143,new Rect2(28+2*third,581,third,35),"多步择优",b.Policy.Tactics==2,
             "含自救复核，致命自救的首步仍需确认。模型原始概率不变。\n"+
             $"稳健首步：单人开启危险暂停、战斗出牌设为自动，且已用 {keys} 接管时，才对核实过的近分出牌比较三档压力。\n"+
-            "只在符合条件时调整首张牌，不代为用药，也不沿用指挥台的试算预算。用药仍按原策略处理。");
+            "也会核对近分斩杀与威胁目标。只调整首张牌，不代为用药或沿用指挥台预算。用药仍按原策略处理。");
         Text(!b.Policy.Guard?"开启危险暂停后才会参与比较。":b.Policy.Mode==Preset.Learn?"学习模式保留模型原始选择。":
             b.Policy.Tactics==0?"保留原模型顺序，不影响保护规则。":
             b.Policy.Tactics==1?"自救需确认首步，不自动结束或强制用药。":

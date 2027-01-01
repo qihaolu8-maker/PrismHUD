@@ -59,7 +59,9 @@ internal sealed partial class View
         bool slim=SlimRobust;
         Chip(481,new R(16,165,slim?91:110,33),"‹ 两回合",false,"返回原压力档，不改变另外两页的预算。");
         Text("稳健首步",slim?118:141,181,99,20,Mint,heavy);
-        Text(slim?"只读试算":"三档压力假设  /  只读试算",slim?214:248,181,W-(slim?232:266),15,Sky,sans,HorizontalAlignment.Right);
+        if(W>=590)Text("三档压力假设  /  只读试算",244,181,W-398,14,Sky,sans,HorizontalAlignment.Right);
+        Chip(526,new R(W-(slim?116:140),165,slim?100:124,33),"斩杀对照 ›",false,
+            "根据当前可出手牌核对伤害、攻击目标和消除的威胁，不继承本页预算。",Amber);
         var data=b.Solo && robust!=null && robust.Reserve==robustReserve && robust.NoPotions==robustNoPotions?
             robust:null;
         if(!ReferenceEquals(robustSource,data)){

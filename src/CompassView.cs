@@ -25,11 +25,14 @@ internal sealed partial class View
     Horizon horizon;
     bool robustMode;
     Robust robust;
+    bool finishMode;
+    FinishSearch finish;
     DreadFacts dread;
     static readonly string[] compassNames={"打法对比","换线对照","接管诊断","营火复盘","商店","恐惧模式"};
     static readonly string[] shortCompass={"打法","换线","诊断","营火","商店","恐惧"};
     static readonly int[] compassIds={311,312,313,315,372,420};
     void ClearCompass(){
+        ResetFinish();finishMode=false;
         ResetRobust();robustMode=false;
         ResetHorizon();horizon=null;horizonMode=false;
         ResetPlans();ResetDiff();
@@ -44,7 +47,8 @@ internal sealed partial class View
     void UpdateCompass(ulong now){
         if(page!=Page.Compass)return;
         if(compassTab==0){
-            if(robustMode)robust=b.ReadRobust(now,robustReserve,robustNoPotions);
+            if(finishMode)finish=b.ReadFinishPreview(now);
+            else if(robustMode)robust=b.ReadRobust(now,robustReserve,robustNoPotions);
             else if(horizonMode)horizon=b.ReadHorizon(now);
             else b.ReadComparison(now,planReserve,planNoPotions);
             return;
@@ -74,7 +78,10 @@ internal sealed partial class View
         }else if(compassTab==3)CampPress(id);
         else if(compassTab==4)TradePress(id);
         else if(compassTab==5)DreadPress(id);
-        else if(compassTab==0 && robustMode)RobustPress(id);
+        else if(compassTab==0 && finishMode)FinishPress(id);
+        else if(compassTab==0 && robustMode && id==526){
+            robust=robustSource=null;finishMode=true;
+        }else if(compassTab==0 && robustMode)RobustPress(id);
         else if(compassTab==0 && horizonMode && id==480){
             robustMode=true;horizon=null;ResetHorizon(keepPressure:true);
         }else if(compassTab==0 && id is 450 or 451){
@@ -100,7 +107,8 @@ internal sealed partial class View
         for(int i=0;i<compassNames.Length;i++)
             Chip(compassIds[i],new R(16+i*(w+6),110,w,39),w<70?shortCompass[i]:compassNames[i],
                 i==compassTab,compassNames[i],i==5&&b.Forecast.InDread?Amber:null);
-        if(compassTab==0 && robustMode)DrawRobust();
+        if(compassTab==0 && finishMode)DrawFinish();
+        else if(compassTab==0 && robustMode)DrawRobust();
         else if(compassTab==0 && horizonMode){
             Chip(450,new R(16,165,SlimPlan?98:120,33),"‹ 本回合",false,"返回单回合对比，保留本页预算。");
             float entry=SlimPlan?96:132;

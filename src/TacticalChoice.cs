@@ -8,6 +8,7 @@ namespace PrismHUD;
 internal sealed record TacticalChoice(int Index,bool Rescue,TurnLine Line,string Reason)
 {
     internal bool Robust {get;init;}
+    internal bool Finish {get;init;}
     internal int WorstGain {get;init;}
 
     internal static TacticalChoice Choose(int mode,TurnStudy plan,double[] scores,int model,bool ending)

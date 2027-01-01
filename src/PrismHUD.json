@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 6.1.1 · 接管复盘与推演提速",
+  "name": "棱镜 6.2.0 · 智能斩杀与目标选择",
   "author": "Prism HUD",
-  "description": "复用同一战况的推演，出牌前仍逐次复核。指挥台可查接管调整记录、预计余血收益和暂停后的处理方式。",
-  "version": "6.1.1",
+  "description": "核对可见手牌、命中段数和敌方威胁；单人自动战斗可在近分时优先斩杀，按实际出牌逐次复查。",
+  "version": "6.2.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

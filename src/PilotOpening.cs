@@ -12,12 +12,13 @@ internal sealed partial class Bridge
     // The selected line alone cannot tell us whether an alternative got
     // cheaper or a previously harmless target became dangerous.
     internal sealed record PilotBasis(bool Full,object Combat,object Queue,uint Serial,
-        Threat Hit,int Stars,int Limit,HandStep[] Cards,byte[] Frame)
+        Threat Hit,int Stars,int Limit,HandStep[] Cards,byte[] Frame,FinishInput Finisher=null)
     {
         internal bool Matches(PilotBasis fresh)=>fresh!=null && Full==fresh.Full &&
             ReferenceEquals(Combat,fresh.Combat) && ReferenceEquals(Queue,fresh.Queue) &&
             Serial==fresh.Serial && Hit==fresh.Hit && Stars==fresh.Stars && Limit==fresh.Limit &&
-            Cards.AsSpan().SequenceEqual(fresh.Cards) && Frame.AsSpan().SequenceEqual(fresh.Frame);
+            Cards.AsSpan().SequenceEqual(fresh.Cards) && Frame.AsSpan().SequenceEqual(fresh.Frame) &&
+            FinishMemo.Same(Finisher,fresh.Finisher);
     }
 
     readonly TempoMemo memo=new();

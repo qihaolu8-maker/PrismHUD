@@ -98,6 +98,12 @@ internal sealed partial class Bridge
         bool ending=d.Choices[model].Kind==ActionKind.EndTurn;
         if(hit.Level!=Danger.Lethal && (ending || Policy.Tactics<2 ||
            !scores.Where((v,i)=>i!=model && v>=.025 && scores[model]-v<=.10000001).Any()))return null;
+        // The ordinary planner only reads simple additive moves. Check
+        // kill lines before that filter drops an opener such as Bash.
+        if(!ending && hit.Level!=Danger.Lethal && !hit.InDread && Policy.Tactics==2 &&
+           Policy[Channel.Battle]==Rule.Auto && !Policy.NoDrive && !ReferenceEquals(d,rerouted) &&
+           Driving && RankFinish(p,room,d,hit,scores,model,frame,submitting,out basis) is { } finish)
+            return finish;
         var input=ReadTurn(p,room,d,hit,false);
         var plan=input?.Study();
         var original=TacticalChoice.Choose(Policy.Tactics,plan,scores,model,ending);
@@ -147,8 +153,8 @@ internal sealed partial class Bridge
         var fresh=StudyDecision(p,d,chosen.Scores,chosen.Model,frame,out var basis,submitting:true);
         if(fresh==null || fresh.Rescue!=chosen.Rank.Rescue || fresh.Index!=chosen.Rank.Index ||
            !fresh.Line.Steps.SequenceEqual(chosen.Rank.Line.Steps) ||
-           fresh.Robust!=chosen.Rank.Robust)return false;
-        if(chosen.Rank.Robust && (chosen.Receipt?.Basis?.Matches(basis)!=true || !chosen.Intact() ||
+           fresh.Robust!=chosen.Rank.Robust || fresh.Finish!=chosen.Rank.Finish)return false;
+        if((chosen.Rank.Robust || chosen.Rank.Finish) && (chosen.Receipt?.Basis?.Matches(basis)!=true || !chosen.Intact() ||
            !ReferenceEquals(PilotGuard.Watch.Peek(PilotGuard.Sample(p)),d)))return false;
         // Compare the numeric outcome as well as the step values, not a
         // localized explanation. Record equality alone compares array identity.
