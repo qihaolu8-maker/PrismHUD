@@ -131,10 +131,17 @@ internal sealed partial class View
         if(planDetail>=0)DrawPlanDetail(planRows[planDetail],baseline);
         else for(int i=0;i<planRows.Length;i++)DrawPlanRow(i,planRows[i],hit.MaxHP,baseline);
         Rect(17,669,W-34,1,Edge);
-        Text(report.Message is {Length:>0}?report.Message:planDetail<0?
+        string effects=planDetail>=0?ImpactNote(planRows[planDetail].Line):"";
+        Text(effects.Length>0?effects:report.Message is {Length:>0}?report.Message:planDetail<0?
             "点击路线查看步骤 · 生命差以直接结束为准":"牌序仅作参考，每次操作后重新核对",
-            16,686,W-32,14,report.Message is {Length:>0}?Amber:White,sans,HorizontalAlignment.Center);
+            16,686,W-32,14,effects.Length>0||report.Message is {Length:>0}?Amber:White,sans,HorizontalAlignment.Center);
         Text("只比较可见效果 · 不预测抽牌或击杀减伤",16,710,W-32,14,Muted,sans,HorizontalAlignment.Center);
+    }
+
+    static string ImpactNote(TurnLine line){
+        string blast=line.BlastSpent+line.BlastLoss>0?$"爆炸耗盾 {line.BlastSpent} · 失血 {line.BlastLoss}":"";
+        if(line.Slipped==0)return blast;
+        return (blast.Length>0?blast+" · ":"")+$"破除滑溜 {line.Slipped} 层";
     }
 
     void PlanSelector(){
@@ -212,7 +219,8 @@ internal sealed partial class View
         Text(slim?"›":"查看步骤  ›",W-(slim?44:112),y+84,slim?16:84,14,ink,heavy,HorizontalAlignment.Right);
         areas[334+i]=row;
         hints[334+i]=route.Style+" · "+route.Status+"\n"+line.Route+
-            "\n相对直接结束："+PlanDelta(line,baseline)+" 血 · "+PlanPrice(line.Cost,line.Stars,line.Potions);
+            "\n相对直接结束："+PlanDelta(line,baseline)+" 血 · "+PlanPrice(line.Cost,line.Stars,line.Potions)+
+            (ImpactNote(line) is {Length:>0} impact?"\n"+impact:"");
     }
 
     void DrawPlanDetail(StyleRoute route,int? baseline){

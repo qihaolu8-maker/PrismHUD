@@ -43,6 +43,7 @@ namespace MegaCrit.Sts2.Core.Entities.Creatures {
         public string Name="同名";
         public Battle CombatState;
         public List<Stat> Powers=new();
+        public object Monster=new Stat("monster");
     }
 }
 namespace MegaCrit.Sts2.Core.Entities.Players {
@@ -63,8 +64,14 @@ namespace MegaCrit.Sts2.Core.Entities.Cards {
     enum CardType {Attack,Skill,Power}
     enum TargetType {Self,AnyEnemy}
 }
+namespace MegaCrit.Sts2.Core.Models.Powers {
+    internal sealed record SlipperyPower(int Layers):Stat("SLIPPERY_POWER",Layers);
+    internal sealed record ExplosivePower(int Damage):Stat("EXPLOSIVE_POWER",Damage);
+}
 namespace MegaCrit.Sts2.Core.Models {
     record Stat(string Entry,int Amount=0){
+        public Creature Owner;
+        public bool IsVisible=true;
         public Stat Id=>this;
         public decimal BaseValue=>Amount;
         public string GetFormattedText()=>Entry;

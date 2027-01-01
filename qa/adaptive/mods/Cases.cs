@@ -48,6 +48,9 @@ public static class AdaptiveCases
         PilotGuard.Moving=true;Check(Unknown(),"scene transition");PilotGuard.Moving=false;
         run.Modifiers.Add(new());Check(Unknown(),"custom modifiers");run.Modifiers.Clear();
         run.GameMode=GameMode.Custom;Check(Unknown(),"different game mode");run.GameMode=GameMode.Standard;
+        run.GameMode=GameMode.Dread;
+        Check(Unknown() && Read().Rows.Any(r=>r.Title.Contains("恐惧模式")),"Dread preview is not automatic retry permission");
+        run.GameMode=GameMode.Standard;
         hand.Phase=PlayerTurnPhase.Other;Check(Denied(Read()),"non-play phase");hand.Phase=PlayerTurnPhase.Play;
         room.CurrentSide=CombatSide.Enemy;Check(Denied(Read()),"enemy side");room.CurrentSide=CombatSide.Player;
         run.CurrentRoom=new();Check(Denied(Read()) && Read().Summary.Contains("牌组"),"deck view is not a turn");run.CurrentRoom=room;

@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using R=Godot.Rect2;
 
 namespace PrismHUD;
@@ -19,20 +20,33 @@ internal sealed partial class View
     PilotDiagnosis diagnosis;
     bool planNoPotions;
     int planReserve;
-    static readonly string[] compassNames={"打法对比","换线对照","接管诊断","营火复盘"};
+    DreadFacts dread;
+    static readonly string[] compassNames={"打法对比","换线对照","接管诊断","营火复盘","商店","恐惧模式"};
+    static readonly string[] shortCompass={"打法","换线","诊断","营火","商店","恐惧"};
+    static readonly int[] compassIds={311,312,313,315,372,420};
     void ClearCompass(){
         ResetPlans();ResetDiff();
+        ResetTrade();ResetDread();dread=null;
         ResetCamps();planReserve=0;planNoPotions=false;
         b.DropCompass();attempt=null;diagnosis=null;compassNext=0;
     }
     void OpenCompass(){
-        compassTab=b.InCombat?0:2;
+        compassTab=b.InCombat?0:CurrentScene is NMerchantInventory {IsOpen:true,Inventory.IsBlitzShop:false}?4:2;
         ShowPage(Page.Compass);
     }
     void UpdateCompass(ulong now){
         if(page!=Page.Compass)return;
         if(compassTab==0){b.ReadComparison(now,planReserve,planNoPotions);return;}
         if(compassTab==3){UpdateCamps(now);return;}
+        if(compassTab==4){UpdateTrade(now);return;}
+        if(compassTab==5){
+            if(!b.Solo || PilotGuard.Moving){dread=null;compassNext=0;return;}
+            if(now>=compassNext){
+                compassNext=now+150;
+                dread=b.ReadDread();
+            }
+            return;
+        }
         if(compassTab==1 && (!b.InCombat || !b.Solo || PilotGuard.Moving)){
             attempt=null;ResetDiff();return;
         }
@@ -42,10 +56,12 @@ internal sealed partial class View
         else diagnosis=b.ReadPilotDiagnosis();
     }
     void CompassPress(int id){
-        if(id is >=311 and <=313 or 315){
-            int tab=id==315?3:id-311;
+        int tab=Array.IndexOf(compassIds,id);
+        if(tab>=0){
             if(compassTab!=tab){ClearCompass();compassTab=tab;}
         }else if(compassTab==3)CampPress(id);
+        else if(compassTab==4)TradePress(id);
+        else if(compassTab==5)DreadPress(id);
         else if(compassTab==0 && id is 338 or 339 or 346 or 347){
             if(id==338)planNoPotions=!planNoPotions;
             else planReserve=id==339?0:id-345;
@@ -58,13 +74,16 @@ internal sealed partial class View
         Surface.QueueRedraw();
     }
     void DrawCompass(){
-        float w=(W-50)/4;
+        float w=(W-32-6*(compassNames.Length-1))/compassNames.Length;
         for(int i=0;i<compassNames.Length;i++)
-            Chip(i==3?315:311+i,new R(16+i*(w+6),110,w,39),compassNames[i],i==compassTab);
+            Chip(compassIds[i],new R(16+i*(w+6),110,w,39),w<70?shortCompass[i]:compassNames[i],
+                i==compassTab,compassNames[i],i==5&&b.Forecast.InDread?Amber:null);
         if(compassTab==0)DrawCompassPlans();
         else if(compassTab==1)DrawCompassDiff();
         else if(compassTab==2)DrawDiagnosis();
-        else DrawCamps();
+        else if(compassTab==3)DrawCamps();
+        else if(compassTab==4)DrawTrade();
+        else DrawDread();
     }
     void DrawDiagnosis(){
         var report=diagnosis??PilotDiagnosis.Unavailable();

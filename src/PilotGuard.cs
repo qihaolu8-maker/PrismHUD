@@ -359,7 +359,8 @@ internal static class PilotGuard
             ui.FullActive?ui.Keys[0]:ui.Keys[1],"","结束回合",live.Complete?
             $"致命风险 · 生命 {live.HP} · 估损 {live.LossText}":live.Unreadable>0?
             $"意图未核实 · {live.Unreadable} 项无法读取":"战斗状态尚未就绪"));
-        Halt(!live.Complete?"意图未核实，已暂停结束回合":
+        Halt(live.UnclearDread?"恐惧 · 结算未核实，已暂停结束回合":
+            !live.Complete?"意图未核实，已暂停结束回合":
             ui.RememberLethal(player,live)?"已暂停 · 已记录路线，重启后尝试换牌":"有致命风险，已暂停结束回合");
     }
 
@@ -390,6 +391,9 @@ internal static class PilotGuard
                 Halt("候选、路线或报价已变化，请重新核对");return false;
             }
             var action=__1.Choices[__2];
+            if(action.Kind==ActionKind.PlayCard && ui.SlothLimitReached(__0)){
+                Halt("恐惧 · 懒惰出牌次数已用完");return false;
+            }
             if(action.Kind==ActionKind.PlayCard && ModFacts.CardPlaysLeft(__0)<=0){
                 Halt("天鹅绒项圈 · 本回合出牌次数已用完");return false;
             }
@@ -432,6 +436,8 @@ internal static class PilotGuard
             bool askEnd=holding && end && !reserve.ObservedPlay(__0);
             if(askEnd && rule==Rule.Auto)rule=Rule.Ask;
             string caution=FoulGuard.Caution(__0,action);
+            if(ui.Policy.Guard && action.Kind==ActionKind.PlayCard && rule!=Rule.Manual)
+                caution=ui.BlastCaution(__0,__1,__2);
             if(caution==null && !rescue && ui.Solo && ui.Policy.Guard && rule!=Rule.Manual &&
                __1.Kind==DecisionKind.Combat && action.Kind==ActionKind.UsePotion &&
                PotionEconomy.Evaluate(__0,action,ui.CurrentThreat(__0)) is {Ask:true} opinion)

@@ -41,7 +41,7 @@ internal sealed partial class Bridge
     static readonly FieldInfo BottleVars=typeof(PotionModel).GetField("_dynamicVars",OfferFields);
     static string OfferName(string table,string id)=>Clean(new LocString(table,id+".title").GetFormattedText());
 
-    static bool OfferVisible(Control node,Control root)
+    static bool OfferVisible(CanvasItem node,Control root)
     {
         for(Node n=node;n!=null;n=n.GetParent()){
             if(!GodotObject.IsInstanceValid(n) || n.IsQueuedForDeletion() ||
@@ -58,6 +58,12 @@ internal sealed partial class Bridge
         return QuoteLabel?.GetValue(slot) is Label price && OfferVisible(price,slot) &&
             int.TryParse(price.Text?.Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out int cost)?cost:null;
     }
+
+    static Control OfferArt(NMerchantSlot slot,object item)=>slot switch{
+        NMerchantCard when ShownCard?.GetValue(slot) is NCard c && OfferVisible(c,slot) && ReferenceEquals(c.Model,item)=>c,
+        NMerchantPotion when ShownBottle?.GetValue(slot) is NPotion p && OfferVisible(p,slot) && ReferenceEquals(p.Model,item)=>p,
+        NMerchantRelic when ShownGear?.GetValue(slot) is NRelic r && OfferVisible(r,slot) && ReferenceEquals(r.Model,item)=>r,
+        _=>null};
 
     static OfferRow InspectOfferCard(CardModel card,DeckProfile profile,int? price)
     {
@@ -140,12 +146,7 @@ internal sealed partial class Bridge
                     if(!NativeOffer(slot) || !OfferVisible(slot,root) || slot.Entry is not { } entry ||
                        !NativeOffer(entry) || !entry.IsStocked || !ReferenceEquals(entry.Player,player))continue;
                     var item=CueBindings.Product(entry);
-                    bool visible=slot switch{
-                        NMerchantCard when ShownCard?.GetValue(slot) is NCard c=>OfferVisible(c,slot)&&ReferenceEquals(c.Model,item),
-                        NMerchantPotion when ShownBottle?.GetValue(slot) is NPotion p=>OfferVisible(p,slot)&&ReferenceEquals(p.Model,item),
-                        NMerchantRelic when ShownGear?.GetValue(slot) is NRelic r=>OfferVisible(r,slot)&&ReferenceEquals(r.Model,item),
-                        _=>false};
-                    if(visible)Add(item,DisplayedPrice(slot),Live(slot.Hitbox)&&slot.Hitbox.IsEnabled);
+                    if(OfferArt(slot,item)!=null)Add(item,DisplayedPrice(slot),Live(slot.Hitbox)&&slot.Hitbox.IsEnabled);
                 }
             }else foreach(var node in root.FindChildren("*","",true,false)){
                 if(node is not Control control || !OfferVisible(control,root) || !NativeOffer(control))continue;

@@ -136,13 +136,14 @@ internal sealed class BranchSearch
         }
     }
 
-    readonly record struct State(ulong Cards,ulong Bottles,ulong Rows,int HP,int Block,Score Value);
+    readonly record struct State(ulong Cards,ulong Bottles,ulong Rows,int HP,int Block,Score Value,TurnImpact Impact=default);
 
     static TurnLine Materialize(State state,HandStep[] path)
     {
         var s=state.Value;
         return new TurnLine(path[..s.Length],s.Cost,s.Stars,state.Block,s.Damage,s.Loss,s.Reached){
-            Remaining=s.Remaining,Potions=s.Potions,Verified=s.Verified};
+            Remaining=s.Remaining,Potions=s.Potions,Verified=s.Verified,
+            Slipped=state.Impact.Slipped,BlastSpent=state.Impact.Spent,BlastLoss=state.Impact.Loss};
     }
 
     // Optional two extra frontiers. The original Score is already the
@@ -199,19 +200,20 @@ internal sealed class BranchSearch
            hit.Loss is not int forecast || forecast<0 || cardLimit<0 || depth<1 || offers==null)
             return new("战况未核实 · 不推演");
         if(reserve is <0 or >2)return new("预留能量超出范围");
+        if(hit.DreadLimit is int cap)cardLimit=Math.Min(cardLimit,cap);
         if(offers.Count>MaxRows)return new("候选超限 · 未比较",true);
         depth=Math.Min(depth,MaxDepth);
         var hand=new HandStep[offers.Count];
         int count=0;
         bool additive=true;
-        var foes=new Dictionary<int,(int Life,bool Vulnerable)>();
+        var foes=new Dictionary<int,(int Life,bool Vulnerable,int Shield,int Slippery,int Explosive)>();
         for(int i=0;i<hand.Length;i++){
             var s=offers[i];
             if(!s.Valid(hit.Energy,stars) || s.Target< -1 || s.ChoiceIndex<0 ||
                 s.Target<0 && (s.Endurance!=0 || s.Vulnerable))return new("候选数据不完整 · 不推演");
             if(!s.Potion && cardLimit==0)continue;
             if(s.Target>=0){
-                var target=(s.Endurance,s.Vulnerable);
+                var target=(s.Endurance,s.Vulnerable,s.TargetBlock,s.Slippery,s.Explosive);
                 if(!foes.TryAdd(s.Target,target) && foes[s.Target]!=target || foes.Count>hit.EnemyCount)
                     return new("目标状态不一致 · 不推演");
             }
@@ -229,7 +231,7 @@ internal sealed class BranchSearch
             }
             if(duplicate)continue;
             hand[count++]=s;
-            additive&=!s.AppliesVulnerable && s.HpCost==0;
+            additive&=s.Additive(hit.InDread);
         }
         if(count==0)return new("没有可推演动作");
         // Preview budgets never change the live threat, menu or automatic
@@ -242,13 +244,13 @@ internal sealed class BranchSearch
                 var step=hand[i];
                 if(step.Cost>spendable || noPotions && step.Potion)continue;
                 hand[kept++]=step;
-                additive&=!step.AppliesVulnerable && step.HpCost==0;
+                additive&=step.Additive(hit.InDread);
             }
             if(kept==0)return new("当前预算下没有可推演的首步");
             count=kept;
         }
         Array.Sort(hand,0,count,Comparer<HandStep>.Create((a,b)=>a.ChoiceIndex.CompareTo(b.ChoiceIndex)));
-        int direct=Math.Max(0,hit.Incoming-hit.Block);
+        int direct=hit.DirectLoss();
         bool hiddenLethal=hit.Details?.Lethal==true && direct<hit.HP;
         bool plain=direct==forecast && !hiddenLethal;
         int seen=0,checks=0,longest=0;
@@ -259,7 +261,8 @@ internal sealed class BranchSearch
         var saved=new HandStep[depth];
         // For purely additive effects the exact *row* subset, including
         // target assignment, identifies all remaining costs, HP and damage.
-        // Dynamic vulnerability and mixed HP costs keep every ordering.
+        // Dynamic vulnerability, mixed HP costs, shields before an explosion
+        // and Slippery stacks all require preserving action order.
         var subsets=additive?new HashSet<ulong>():null;
         int maxSeen=0,maxChecks=0;
         State best=default;
@@ -287,25 +290,28 @@ internal sealed class BranchSearch
                 if(subsets!=null && !subsets.Add(rows))continue;
                 seen++;longest=Math.Max(longest,n+1);
                 bool estimate=vulnerable && !s.Potion && s.Damage>0;
-                int amount=Math.Min(left,(s.Damage+(estimate?s.Damage/2:0))*s.Hits);
-                int hp=(int)Math.Min(hit.MaxHP,(long)state.HP-s.HpCost+s.Heal);
+                int amount=s.HitTarget(hit.InDread,left,estimate,out int slipped);
+                bool killed=amount>0 && amount==left;
+                int hp=state.HP-s.HpCost;
+                var impact=state.Impact.Apply(hit,s,state.Block,slipped,killed,ref hp);
+                if(hp>0)hp=(int)Math.Min(hit.MaxHP,(long)hp+s.Heal);
                 int block=state.Block+s.Block;
                 // Never remove anticipated attacks on the strength of a
                 // projected kill. Keep unresolved loss and lethal signals.
-                int loss=Math.Max(plain?0:forecast,direct-block);
-                var value=new Score(hiddenLethal?0:Math.Max(0,hp-loss),score.Damage+amount,loss,
-                    score.Reached+(amount>0 && amount==left?1:0),score.Potions+(s.Potion?1:0),
+                int atEnd=Math.Max(plain?0:forecast,hit.DirectLoss(block-impact.Spent));
+                var value=new Score(hiddenLethal?0:Math.Max(0,hp-atEnd),score.Damage+amount,impact.Total(atEnd),
+                    score.Reached+(killed?1:0),score.Potions+(s.Potion?1:0),
                     score.Cost+s.Cost,score.Stars+s.Stars,n+1,
-                    score.Verified && s.Verified && !estimate && !s.AppliesVulnerable && s.HpCost==0);
+                    score.Verified && s.Verified && !estimate && s.Additive(hit.InDread));
                 var next=new State(s.Potion?state.Cards:state.Cards|bit,s.Potion?state.Bottles|bit:state.Bottles,
-                    rows,hp,block,value);
+                    rows,hp,block,value,impact);
                 path[n]=s;damage[n]=amount;
                 if(best.Value.Length==0 || value.CompareTo(best.Value)>0){
                     best=next;
                     Array.Copy(path,saved,n+1);
                 }
                 styles?.Observe(next,path);
-                if(value.Reached<hit.EnemyCount)Explore(next,0,count);
+                if(hp>0 && value.Reached<hit.EnemyCount)Explore(next,0,count);
             }
         }
 

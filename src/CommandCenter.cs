@@ -191,7 +191,7 @@ internal sealed partial class View
     void Activate(int id)
     {
         if(id==310 && settingsOpen){OpenCompass();return;}
-        if(page==Page.Compass && id is >=311 and <=371){CompassPress(id);return;}
+        if(page==Page.Compass && id is >=311 and <=449){CompassPress(id);return;}
         if(id==280 && (page==Page.Monitor || page==Page.Study && fieldTab==4)){EnterMods();return;}
         if(page==Page.Mods && id is 2 or 13 or >=281 and <=308){ModPress(id);return;}
         if(id==250 && page==Page.Monitor){ShowPage(Page.Versions);return;}
@@ -293,7 +293,7 @@ internal sealed partial class View
         float top=Math.Min(105,(W-272)/(showCompass?3:2));
         Chip(118,new Rect2(151,11,top,31),top<67?"复盘":"推演复盘",page==Page.Study,"回合推演、路线规划和对局复盘。");
         Chip(148,new Rect2(156+top,11,top,31),top<67?"联动":"模组联动",page==Page.Suite,"本场伤害、游戏加速和手动重启房间。");
-        if(showCompass)Chip(310,new Rect2(161+2*top,11,top,31),"指挥台",page==Page.Compass,"打法对比、实际换线和接管诊断。",Amber);
+        if(showCompass)Chip(310,new Rect2(161+2*top,11,top,31),"指挥台",page==Page.Compass,"打法与换线、接管诊断、营火、商店和恐惧模式。",Amber);
         float tabWidth=(W-56)/5;
         for(int i=0;i<Pages.Length;i++)
             Chip(i switch {3=>14,4=>162,_=>i+10},new Rect2(16+i*(tabWidth+6),61,tabWidth,35),W<405?ShortPages[i]:Pages[i],

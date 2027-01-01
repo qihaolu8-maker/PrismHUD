@@ -28,7 +28,9 @@ internal sealed partial class Bridge
             var hand=player.PlayerCombatState;
             bool battle=room is CombatRoom;
             bool acting=false;
-            if(run.GameMode!=GameMode.Standard || run.Modifiers.Count!=0)
+            if(run.GameMode==GameMode.Dread)
+                scan.Unknown("恐惧模式 · 限定推演","按实际领地状态估算，未模拟所有触发。详见指挥台 → 恐惧模式。");
+            else if(run.GameMode!=GameMode.Standard || run.Modifiers.Count!=0)
                 scan.Unknown("特殊对局规则","额外规则未纳入推演，请核对当前模式。");
             static bool Native(object model)=>model?.GetType().Assembly==typeof(CardModel).Assembly;
             static string Source(object model)=>model==null?"来源缺失":

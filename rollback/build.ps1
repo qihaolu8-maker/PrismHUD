@@ -6,19 +6,19 @@ param([Parameter(Mandatory)][string]$PreviousZip,
 $ErrorActionPreference='Stop'
 $before=(Get-Item -LiteralPath $PreviousZip).FullName
 $now=(Get-Item -LiteralPath $CurrentZip).FullName
-if((Get-FileHash -LiteralPath $before).Hash -ne '53FB2D0E6BE0268BA1DFC7A49E3E3FB59AB4AD06C4B1FCAAF86C53B7A3FB92E9'){
-    throw 'Only the official v5.0.0 package can be embedded.'
+if((Get-FileHash -LiteralPath $before).Hash -ne '1E2046BA77EFAACE285A0324B1B327518F4A989E308AA8ADA4E49FDAB62D03B2'){
+    throw 'Only the official v5.1.0 package can be embedded.'
 }
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if(!(Test-Path -LiteralPath $compiler)){throw 'Windows .NET Framework 4.x compiler not found'}
 $root=(Get-Item "$PSScriptRoot\..").FullName
 $dir=Split-Path -Parent $now
-$output="$dir\PrismHUD-Rollback-v5.1.0-to-v5.0.0.exe"
+$output="$dir\PrismHUD-Rollback-v5.2.0-to-v5.1.0.exe"
 $list="$dir\SHA256SUMS.txt"
 $zipHash=(Get-FileHash -LiteralPath $now).Hash.ToLowerInvariant()
 if((Get-Item $dir).LinkType -or (Get-Item $list).LinkType -or (Test-Path -LiteralPath $output) -or
-   (Get-Content -LiteralPath $list -Raw).Trim() -cne "$zipHash  PrismHUD-v5.1.0.zip"){
-    throw 'Expected a fresh v5.1.0 package and matching checksums.'
+   (Get-Content -LiteralPath $list -Raw).Trim() -cne "$zipHash  PrismHUD-v5.2.0.zip"){
+    throw 'Expected a fresh v5.2.0 package and matching checksums.'
 }
 $work=[io.directory]::CreateTempSubdirectory('prism-kit-').FullName
 $names='PrismHUD.dll','PrismHUD.json','prism.png'
@@ -41,7 +41,7 @@ function Fingerprints([string]$path,[bool]$embed){
 try{
     $v14=Fingerprints $now $false
     $v13=Fingerprints $before $true
-    if([Reflection.AssemblyName]::GetAssemblyName("$root\dist\PrismHUD\PrismHUD.dll").Version.ToString() -ne '5.1.0.0'){throw 'Not v5.1.0'}
+    if([Reflection.AssemblyName]::GetAssemblyName("$root\dist\PrismHUD\PrismHUD.dll").Version.ToString() -ne '5.2.0.0'){throw 'Not v5.2.0'}
     [IO.File]::WriteAllText("$work\fingerprints",$v14+[char]10+$v13,[Text.Encoding]::ASCII)
     $resources=@(($names+'fingerprints')|%{"/resource:$work\$_,$_"} )
     & $compiler /nologo /target:winexe /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll "/out:$work\kit.exe" @resources "$PSScriptRoot\Restore.cs" "$PSScriptRoot\Program.cs"
@@ -56,7 +56,7 @@ try{
     [IO.File]::Copy("$work\kit.exe",$output,$false)
     $digest=(Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant()
     [IO.File]::AppendAllText($list,$digest+"  "+[IO.Path]::GetFileName($output)+[char]10)
-    "Verified embedded 5.0.0 files and both manifests: $digest"
+    "Verified embedded 5.1.0 files and both manifests: $digest"
 }finally{
     foreach($file in ($names+'fingerprints'+'kit.exe')){
         $path=Join-Path $work $file

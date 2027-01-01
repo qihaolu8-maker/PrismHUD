@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("5.1.0.0")]
+[assembly: AssemblyVersion("5.2.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -188,6 +188,7 @@ internal sealed partial class Bridge
     internal Threat CurrentThreat(MegaCrit.Sts2.Core.Entities.Players.Player player,bool forDisplay=false)
     {
         var live=forDisplay?CombatReadout.ReadWithOrder(player,out Enemies):CombatReadout.Read(player);
+        live=WithDread(player,live);
         if(!live.Complete || !Solo || Value(controller,"lastKey") is not object key ||
             Value(key,"Kind") is not Sts2Headless.DecisionKind.Combat || !ReferenceEquals(Value(key,"Run"),player.RunState) ||
             best.Text!=(string)Value(controller,"lastBest") || others.Text!=(string)Value(controller,"lastOther") ||
@@ -495,6 +496,8 @@ internal sealed partial class Bridge
         }
         ReadBottleWarning(now);
         if(SelfHitPreview)ReadCostPreview();
+        if(InCombat && Paused.Length==0 && string.IsNullOrEmpty(SupplyNote) && !SelfHitPreview &&
+           !Thinking && !AwaitingScreen)Paused=Forecast.DreadNote;
         if(ReferenceEquals(scoresSeen,scores) && previous==primary && previousOthers==alternatives) return;
         Collect(primary,alternatives,scores);
         previous=primary;

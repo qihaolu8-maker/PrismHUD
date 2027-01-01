@@ -197,7 +197,12 @@ namespace PrismHUD {
         public void StopForManual()=>Driving=false;
         public bool RememberLethal(Player p,Threat f)=>false;
         public object FrameIdentity(Decision d)=>d.Choices.Count>1?d:null;
-        public Threat CurrentThreat(Player p)=>CombatReadout.Read(p);
+        public Threat? DreadHit {get;set;}
+        public bool SlothSpent {get;set;}
+        public string Explosion {get;set;}
+        public Threat CurrentThreat(Player p)=>DreadHit??CombatReadout.Read(p);
+        public bool SlothLimitReached(Player p)=>SlothSpent;
+        public string BlastCaution(Player p,Decision menu,int index)=>Explosion;
         public bool ValidateTactic(Player p,Decision d,ref int i,out bool rescue){
             if(Remap.HasValue)i=Remap.Value;
             rescue=Rescue;return true;

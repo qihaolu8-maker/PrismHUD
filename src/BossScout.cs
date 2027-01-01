@@ -20,7 +20,7 @@ internal sealed partial class Bridge
         int row=-1,end=-1;
         string id=null,title=null;
         try{
-            if(run.GameMode==GameMode.Standard && run.Act?.GetType().Assembly==typeof(ActModel).Assembly &&
+            if(run.GameMode is GameMode.Standard or GameMode.Dread && run.Act?.GetType().Assembly==typeof(ActModel).Assembly &&
                run.Map is { } map && map.GetType().Assembly==typeof(ActMap).Assembly){
                 row=run.CurrentMapPoint?.coord.row??-1;
                 end=map.BossMapPoint?.coord.row??-1;

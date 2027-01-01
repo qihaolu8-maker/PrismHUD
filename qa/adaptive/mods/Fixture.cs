@@ -51,7 +51,7 @@ namespace MegaCrit.Sts2.Core.Models.Enchantments {
     public class Momentum:EnchantmentModel {int _extraDamage=2;public int Extra=>_extraDamage;}
 }
 namespace MegaCrit.Sts2.Core.Runs {
-    public enum GameMode {Standard,Custom}
+    public enum GameMode {Standard,Custom,Dread}
     public class RunManager {
         public static RunManager Instance=new();
         public RunManager NetService=>this;

@@ -39,6 +39,7 @@ namespace MegaCrit.Sts2.Core.Entities.Creatures {
         internal uint? CombatId=1;
         internal string Name="同名";
         internal List<Unit> Powers=new();
+        internal object Monster=new Unit("monster");
         internal Battle CombatState=new();
     }
 }
@@ -57,8 +58,14 @@ namespace MegaCrit.Sts2.Core.Entities.Players {
         internal bool Has(string id)=>false;
     }
 }
+namespace MegaCrit.Sts2.Core.Models.Powers {
+    internal sealed record SlipperyPower(int Layers):Unit("SLIPPERY_POWER",Layers);
+    internal sealed record ExplosivePower(int Damage):Unit("EXPLOSIVE_POWER",Damage);
+}
 namespace MegaCrit.Sts2.Core.Models {
     internal record Unit(string Entry,int Amount=0){
+        internal Creature Owner;
+        internal bool IsVisible=true;
         public Unit Id=>this;
         public decimal BaseValue=>Amount;
         public string GetFormattedText()=>Entry;
@@ -133,6 +140,7 @@ namespace PrismHUD {
         public static ReadPoint Sample(Player p)=>new(Scene,p.CurrentRoom,p,p.TurnNumber,Moving);
     }
     internal sealed partial class Bridge {
+        Threat WithDread(Player p,Threat hit)=>hit;
         internal bool Solo=true,PlannerReady=true,UnsafeSave,SaveProblem,Thinking,AwaitingScreen;
         internal object Controller=>this;
         object controller=>this;

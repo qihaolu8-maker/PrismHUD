@@ -29,7 +29,8 @@ internal sealed partial class View
     static string ForecastTip(Threat f)
     {
         if(!f.PlayerTurn)return "等待玩家行动。";
-        string seen=string.IsNullOrEmpty(f.Sources)?"":f.Sources+"\n";
+        string seen=(string.IsNullOrEmpty(f.Sources)?"":f.Sources+"\n")+
+            (f.DreadNote.Length==0?"":f.DreadNote+"\n");
         if(!f.Complete)return seen+"有隐藏意图、未知攻击或非单人目标，暂不预测损血。";
         string summary=$"来袭 {f.Incoming}  ·  已有格挡 {f.Block}  ·  当前估损 {f.Loss}\n";
         return seen+summary+(f.Details is Projection info?

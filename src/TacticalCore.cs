@@ -33,20 +33,38 @@ internal readonly record struct Threat(int HP,int MaxHP,int Block,int Energy,int
     int EnemyCount,int Attacks,int Unreadable,bool PlayerTurn)
 {
     public static Threat Waiting => new(0,0,0,0,0,0,0,0,false);
-    public bool Complete => PlayerTurn && EnemyCount>0 && Unreadable==0 && HP>0;
+    public bool Complete => PlayerTurn && EnemyCount>0 && Unreadable==0 && HP>0 && !UnclearDread;
     public Projection? Details {get;init;}
     public bool RespawnFading {get;init;}
     public bool UpdatingIntent {get;init;}
     public int PracticeTurns {get;init;}
     public int Turn {get;init;}
     public string Sources {get;init;}
-    public int? Loss => Complete ? Details?.Loss ?? Math.Max(0,Incoming-Block) : null;
+    // Incoming remains the sum of visible enemy intents. These are separate
+    // turn-end costs. Don't add them again to an opaque model loss estimate.
+    internal bool InDread {get;init;}
+    internal bool UnclearDread {get;init;}
+    internal int? DreadLimit {get;init;}
+    internal int EndDamage {get;init;}
+    internal int EndLoss {get;init;}
+    internal int MaxBlast {get;init;}
+    internal bool Slippery {get;init;}
+    internal bool HasEndCost=>EndDamage>0 || EndLoss>0;
+    internal string DreadNote=>!InDread?"":UnclearDread?"恐惧 · 领地或结算未核实，先核对现场":
+        HasEndCost?$"恐惧 · 回合末可挡 {EndDamage} · 失血 {EndLoss}"+(Complete?" · 已计入估损":""):
+        DreadLimit is int cap?$"恐惧 · 懒惰限制 · 本回合还能出 {cap} 张牌":
+        MaxBlast>0?$"恐惧 · 单次爆炸最高 {MaxBlast} · 击杀前先留盾":
+        Slippery?"恐惧 · 先用小伤害破除滑溜，再打重击":"";
+    internal int DirectLoss(int extraBlock=0)=>(int)Math.Min(int.MaxValue,
+        Math.Max(0L,(long)Incoming+EndDamage-Block-extraBlock)+EndLoss);
+    public int? Loss => !Complete?null:HasEndCost?Math.Max(Details?.Loss??0,DirectLoss()):
+        Details?.Loss??DirectLoss();
     public int? Remaining => Loss is int n ? Math.Max(0,HP-n) : null;
     public Danger Level => !PlayerTurn ? Danger.Waiting : !Complete ? Danger.Unknown :
         Remaining==0 || Details?.Lethal==true ? Danger.Lethal : Loss==0 ? Danger.Covered :
         (long)Loss*4>=HP ? Danger.Heavy : Danger.Exposed;
     public string Caption => Level switch {
-        Danger.Waiting=>"等待行动", Danger.Unknown=>"意图不明", Danger.Covered=>"已覆盖",
+        Danger.Waiting=>"等待行动", Danger.Unknown=>UnclearDread?"领地待核":"意图不明", Danger.Covered=>"已覆盖",
         Danger.Exposed=>"将损血", Danger.Heavy=>"高危", _=>"致命风险"
     };
     public string Damage => !PlayerTurn?"—":Complete?Incoming.ToString():Incoming>0?$"{Incoming} + ?":"?";

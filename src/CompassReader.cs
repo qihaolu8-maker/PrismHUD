@@ -95,7 +95,8 @@ internal sealed partial class Bridge
             string scope=offered>data.Actions.Count?$"已纳入 {data.Actions.Count}/{offered} 项 · 其余效果未建模":"";
             if(planSource.Openings.Length==0 && (noPotions || reserve!=0))
                 scope="调整预留能量或允许用药后再比较";
-            Plans=Plans with{Lead=lead,Message=!facts.CanDeepen?"模组或效果未核实 · 仅按基础值估算":scope};
+            Plans=Plans with{Lead=lead,Message=hit.InDread && hit.DreadNote.Length>0?hit.DreadNote:
+                !facts.CanDeepen?"模组或效果未核实 · 仅按基础值估算":scope};
             pollPlan=now+350;
         }catch(Exception e){
             EmptyComparison("未能核对手牌与目标，请查看游戏实况");

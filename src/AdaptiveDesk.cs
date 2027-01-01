@@ -39,7 +39,10 @@ internal sealed partial class Bridge
             var facts=ReadAdaptive(player);
             var proof=CheckpointStatus(player);
             BranchSearch search=null;
-            if(ready && facts.CanDeepen && point.Screen is NCombatRoom room &&
+            // Dread's visible constraints can be simulated, but this does not
+            // grant automatic re-ranking or unattended restart permission.
+            if(ready && (facts.CanDeepen || RunSession.State.GameMode==MegaCrit.Sts2.Core.Runs.GameMode.Dread) &&
+               point.Screen is NCombatRoom room &&
                reading is {Kind:DecisionKind.Combat} menu && observed.Same(point) &&
                ReferenceEquals(PilotGuard.Watch.Peek(point),menu)){
                 var live=CurrentThreat(player);

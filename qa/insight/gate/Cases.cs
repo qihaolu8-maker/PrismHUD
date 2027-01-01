@@ -67,6 +67,29 @@ public static class GateCases
             Check(!Try(end,0,false),"no double end turn");
         }
         Check(ui.Results.SequenceEqual(new[]{"自动放行","自动放行","自动放行"}),"one automatic note per round");
+        foreach(bool full in new[]{false,true}){
+            Reset();ui.FullActive=full;
+            var hit=new Threat(63,69,100,0,0,1,0,0,true){InDread=true,Turn=1,EndLoss=63};
+            ui.DreadHit=hit;
+            Check(!Try(End())&&!ui.Driving&&ui.Forecast.Level==Danger.Lethal &&
+                ui.StoppedMode==(full?1:2),"Dread HP loss alone stops end even at 100 block");
+            Reset();ui.DreadHit=hit with{EndLoss=0,EndDamage=65};
+            Check(Try(End()) && ui.Driving && ui.Forecast.Loss==0,"covered end damage may proceed");
+            Reset();ui.DreadHit=hit with{EndLoss=0,UnclearDread=true};
+            Check(!Try(End())&&!ui.Driving && PilotGuard.LastPause.Contains("恐惧"),"unverified cost");
+            Reset();ui.DreadHit=null;ui.SlothSpent=true;
+            var play=new Decision([new(ActionKind.PlayCard,"打击",new CardModel(0))]);
+            Check(!Try(play)&&!ui.Driving && PilotGuard.LastPause.Contains("懒惰"),"late Sloth limit");
+            Reset();ui.SlothSpent=false;ui.Explosion="恐惧 · 击杀可能触发 8 点致命爆炸，请先确认";
+            var prompt=PilotGuard.Confirmation;
+            Check(!Try(play)&&ui.Driving && prompt.Pending?.Brief.Why==ui.Explosion,"potential lethal blast asks");
+            Check(prompt.Approve(prompt.Pending,Time.Now),"approve only one blast risk");
+            ui.Explosion="恐惧 · 击杀可能触发 9 点致命爆炸，请先确认";
+            Check(!Try(play)&&!prompt.Armed && prompt.Pending?.Brief.Why==ui.Explosion,"updated blast cannot reuse confirmation");
+            Check(prompt.Approve(prompt.Pending,Time.Now)&&Try(play)&&!prompt.Waiting,"current confirmation applies once");
+            ui.Explosion=null;
+        }
+        ui.FullActive=false;
         Reset();ui.Policy.Change(Channel.Battle,Rule.Ask);
         var action=End();var consent=PilotGuard.Confirmation;
         Check(!Try(action)&&consent.Waiting&&ui.Driving,"ask overrides practice");

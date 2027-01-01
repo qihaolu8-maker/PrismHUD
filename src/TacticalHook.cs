@@ -87,7 +87,7 @@ internal sealed partial class Bridge
         if(!Policy.Guard || Policy.Mode==Preset.Learn || PilotGuard.Moving ||
            PilotGuard.Sample(p).Screen is not NCombatRoom room || p.PlayerCombatState==null ||
            d.Choices[model].Kind is not (ActionKind.EndTurn or ActionKind.PlayCard))return null;
-        var hit=CombatReadout.Read(p);
+        var hit=WithDread(p,CombatReadout.Read(p));
         if(!hit.Complete || hit.Turn!=p.PlayerCombatState.TurnNumber)return null;
         var details=Projection.Read(frame,hit,p.RunState.TotalFloor,p.Creature.CombatState.RoundNumber);
         if(details==null)return null;

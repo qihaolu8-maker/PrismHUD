@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using Sts2Headless;
 
@@ -41,6 +42,7 @@ internal sealed partial class Bridge
         if(!live.Complete || hand==null || hand.Phase!=PlayerTurnPhase.Play || !Live(uiHand) ||
            uiHand.InCardPlay || uiHand.IsInCardSelection || combat?.Players.Count!=1 ||
            d.Kind!=DecisionKind.Combat || live.Turn!=hand.TurnNumber)return null;
+        if(live.InDread && !ReferenceEquals(combat.Players[0],p))return null;
         var facts=ModFacts.For(p);
         if(facts.HiddenIntent)return null;
         bool lethal=live.Level==Danger.Lethal;
@@ -83,7 +85,7 @@ internal sealed partial class Bridge
             int Base(string key)=>c.DynamicVars.TryGetValue(key,out var x) &&
                 x.BaseValue is >0 and <=100000?(int)x.BaseValue:0;
             var fx=ModFacts.Enchantments(c);
-            int target=-1,hp=0,damage=0,guard=0;
+            int target=-1,hp=0,damage=0,guard=0,shield=0,slippery=0,explosive=0;
             bool vulnerable=false,apply=false;
             string enemy="",key=c.Id.Entry;
             bool basic=c.IsBasicStrikeOrDefend || key is "LEAP" or "DEFLECT" or "TWIN_STRIKE";
@@ -97,6 +99,26 @@ internal sealed partial class Bridge
             if(c.TargetType==TargetType.AnyEnemy){
                 if(a.B is not Creature {IsAlive:true,IsHittable:true,IsEnemy:true} foe || !foe.CombatId.HasValue ||
                    !ReferenceEquals(foe.CombatState,combat)|| !Live(room.GetCreatureNode(foe)))continue;
+                if(live.InDread){
+                    // Only the visible native effect attached to THIS enemy
+                    // counts. Never infer a remaining amount from the boss ID.
+                    if(foe.Monster?.GetType().Assembly!=typeof(CardModel).Assembly ||
+                       foe.CurrentHp<=0 || foe.Block<0 || foe.CurrentHp>int.MaxValue-foe.Block ||
+                       foe.CombatId.Value>int.MaxValue)return null;
+                    shield=foe.Block;
+                    foreach(var power in foe.Powers){
+                        if(power is not (SlipperyPower or ExplosivePower)){
+                            if(power.Id.Entry is "SLIPPERY_POWER" or "EXPLOSIVE_POWER")return null;
+                            continue;
+                        }
+                        if(!ReferenceEquals(power.Owner,foe) || !power.IsVisible ||
+                           power.Amount is <=0 or >1000000)return null;
+                        if(power is SlipperyPower && slippery==0)slippery=power.Amount;
+                        else if(power is ExplosivePower && explosive==0)explosive=power.Amount;
+                        else return null;
+                    }
+                    if(slippery>0 || explosive>0)verified=false;
+                }
                 target=(int)foe.CombatId.Value;enemy=Clean(foe.Name)+" #"+foe.CombatId;
                 hp=foe.CurrentHp+foe.Block;
                 if(Base("Damage") is >0 and var rawHit)damage=Math.Max(0,rawHit+fx.Damage+strength);
@@ -107,9 +129,10 @@ internal sealed partial class Bridge
             if(damage==0 && guard==0 && !apply)continue;
             if(!preview && !verified)continue;
             actions.Add(new(index,Clean(c.Title),cost,Math.Max(0,stars),damage,guard,target,enemy,hp,
-                Hits:hits,AppliesVulnerable:apply,Vulnerable:vulnerable,HpCost:Base("HpLoss"),Verified:verified,ChoiceIndex:i));
+                Hits:hits,AppliesVulnerable:apply,Vulnerable:vulnerable,HpCost:Base("HpLoss"),Verified:verified,ChoiceIndex:i,
+                TargetBlock:shield,Slippery:slippery,Explosive:explosive));
         }
         if(!preview && actions.Count>18)return null;
-        return new(live,hand.Stars,actions,ModFacts.CardPlaysLeft(p));
+        return new(live,hand.Stars,actions,Math.Min(ModFacts.CardPlaysLeft(p),live.DreadLimit??int.MaxValue));
     }
 }
