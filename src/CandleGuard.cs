@@ -32,5 +32,5 @@ internal static class CandleGuard
 
     internal static bool Current(Player p,Decision menu,Choice pick)=>
         menu?.Kind==DecisionKind.Combat && pick!=null && !NeedsReview(menu) &&
-        !menu.Choices.Any(c=>Fatal(p,c)) && menu.Choices.Any(c=>ReferenceEquals(c,pick));
+        !menu.Choices.Any(c=>Fatal(p,c) || FoulGuard.Fatal(p,c)) && menu.Choices.Any(c=>ReferenceEquals(c,pick));
 }

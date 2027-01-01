@@ -3,6 +3,8 @@ using System.Linq;
 using System.Reflection;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Combat.History;
+using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Runs;
@@ -227,6 +229,7 @@ public static class GateCases
         Decision Options()=>new([drink,card1,drop,card2,new(ActionKind.UsePotion,"污浊药水",foul),pass]);
         void Begin(bool full=false){
             Reset();
+            combat.History=new();
             ui.FullActive=full;ui.Solo=ui.InCombat=true;
             ui.Rescue=ui.UnsafeSave=ui.SaveProblem=ui.Thinking=ui.AwaitingScreen=false;
             ui.Policy.Change(Channel.Potion,Rule.Ask);ui.Policy.Change(Channel.Discard,Rule.Ask);
@@ -263,7 +266,29 @@ public static class GateCases
             Check(ui.TacticClears>clears&&menu.Choices.SequenceEqual(before)&&!PilotGuard.KeepPotions(claim)&&
                 !consent.Approve(claim,Time.Now),"old decision and score targets untouched, no ticket replay");
         }
+        var strike=new Played(p,card1.A,foe);
+        void Admit(bool full=false,bool confirmed=false,Action before=null){
+            Begin(full);Keep(Options());
+            if(confirmed)ui.Policy.Change(Channel.Battle,Rule.Ask);
+            before?.Invoke();
+            var menu=Options();
+            Check(PilotGuard.FilterReserved(p,menu),"fresh menu for admission");
+            if(confirmed)Check(!Try(menu)&&consent.Approve(consent.Pending,Time.Now),"explicit card approval");
+            Check(Try(menu) && ui.Driving && !consent.Waiting,"card admitted, not yet played");
+            ui.Policy.Change(Channel.Battle,Rule.Auto);
+        }
+        void AskEnd(string why){
+            var follow=End();
+            Check(PilotGuard.FilterReserved(p,follow)&&!Try(follow)&&consent.Waiting&&ui.Driving&&
+                consent.Pending.Brief.Why.Contains("留药"),why);
+        }
         foreach(bool full in new[]{false,true}){
+            Admit(full);AskEnd("admission without actual play cannot auto-end");
+            Admit(full,true);AskEnd("approval without actual play cannot auto-end");
+            Admit(full,before:()=>combat.History.Items.Add(new CardPlayStartedEntry(strike)));
+            AskEnd("play before admission is not evidence");
+            Admit(full);combat.History.Items.Add(new CardPlayStartedEntry(strike));
+            Check(Try(End())&&!consent.Waiting,"matching attack in this turn releases a safe automatic end");
             Begin(full);
             var previous=Options();Keep(previous,full?2:0);
             Check(!PilotGuard.FilterReserved(p,previous)&&previous.Choices.Count==6,
@@ -280,19 +305,53 @@ public static class GateCases
             Check(Try(current,1)&&ui.Driving&&!consent.Waiting&&ui.FullActive==full,
                 "only a freshly observed card passes and F7/F8 mode remains unchanged");
             Check(!Try(current,1,false),"one submission per observation");
+            combat.History.Items.Add(new CardPlayStartedEntry(new(p,card2.A,null)));
             var selection=new Decision([new(ActionKind.SelectCard,"选择",card2.A)],DecisionKind.CardSelect);
             Check(PilotGuard.FilterReserved(p,selection)&&selection.Choices.Count==1&&PilotGuard.KeepingPotions,
                 "temporary selection does not inherit the combat mask or cancel its lifetime");
             var next=Options();
             Check(PilotGuard.FilterReserved(p,next)&&next.Choices.SequenceEqual(new[]{card1,card2,pass}),
                 "reservation survives a card within the same turn");
-            Check(Try(next,2)&&!consent.Waiting,"ordinary safe end may follow a released card");
+            Check(Try(next,2)&&!consent.Waiting,"ordinary safe end may follow a played card");
             p.TurnNumber++;
             var again=Options();
             Check(PilotGuard.FilterReserved(p,again)&&again.Choices.Count==6&&!PilotGuard.KeepingPotions,
                 "new turn restores potions");
             Check(!Try(again)&&consent.Waiting&&consent.Pending.CanReserve,"new turn keeps original potion policy");
         }
+        foreach(var wrong in new[]{strike with{Player=new()},strike with{Card=new CardModel(1)},
+            strike with{Target=new Creature()},strike with{IsAutoPlay=true},strike with{IsFirstInSeries=false}}){
+            Admit();combat.History.Items.Add(new CardPlayStartedEntry(wrong));
+            AskEnd("wrong actor, same-name copy, target or triggered play cannot unlock end");
+        }
+        Admit();combat.History.Items.Add(new CardPlayStartedEntry(strike){Current=false});
+        AskEnd("other turn");
+        Begin();Keep(Options());var rejected=Options();ui.Stalled=true;
+        Check(PilotGuard.FilterReserved(p,rejected)&&!Try(rejected)&&ui.Driving,"card refused before admission");
+        ui.Stalled=false;combat.History.Items.Add(new CardPlayStartedEntry(strike));
+        AskEnd("refused proposal cannot claim a later play");
+        Admit();AskEnd("no receipt before end");
+        var explicitEnd=consent.Pending;
+        combat.History.Items.Add(new CardPlayStartedEntry(strike));
+        Check(!Try(End()) && ReferenceEquals(consent.Pending,explicitEnd) && ui.Driving,"late play cannot auto-confirm");
+        Check(consent.Approve(explicitEnd,Time.Now)&&Try(End())&&!consent.Waiting,"explicit approval still works");
+        Admit();combat.History.Missing=true;AskEnd("missing history");
+        Admit(before:()=>combat.History.Missing=true);combat.History.Missing=false;
+        combat.History.Items.Add(new CardPlayStartedEntry(strike));AskEnd("no initial history");
+        Admit();combat.History=new();combat.History.Items.Add(new CardPlayStartedEntry(strike));AskEnd("replaced history");
+        Admit(before:()=>combat.History.Items.Add(new()));
+        combat.History.Items[0]=new();combat.History.Items.Add(new CardPlayStartedEntry(strike));
+        AskEnd("clear and refill invalidates original anchor");
+        Admit(before:()=>combat.History.Items.Add(new()));
+        combat.History.Items.Clear();AskEnd("truncated history");
+        Admit(before:()=>{for(int i=0;i<10000;i++)combat.History.Items.Add(new());});
+        combat.History.Items.Add(new());combat.History.Items.Add(new CardPlayStartedEntry(strike));
+        var another=Options();
+        Check(PilotGuard.FilterReserved(p,another)&&Try(another,1),"second card after actual play");
+        Check(Try(End())&&!consent.Waiting&&combat.History.Reads<10,"preserve matched evidence without rescanning old entries");
+        Admit();combat.History.Items.Add(new CardPlayStartedEntry(strike));
+        var more=Options();Check(PilotGuard.FilterReserved(p,more)&&Try(more,1),"consume proof");
+        combat.History.Items[0]=new();AskEnd("prior proof removed from log");
         Begin();Keep(Options());
         var filtered=Options();
         Check(PilotGuard.FilterReserved(p,filtered)&&!Try(filtered,2)&&consent.Waiting&&
@@ -312,10 +371,11 @@ public static class GateCases
             "a new card still follows the card consent policy");
         Check(consent.Approve(consent.Pending,Time.Now)&&Try(filtered)&&PilotGuard.KeepingPotions,
             "the new card can be approved without clearing the reservation");
+        combat.History.Items.Add(new CardPlayStartedEntry(strike));
         ui.Policy.Change(Channel.Battle,Rule.Auto);
         var followUp=End();
         Check(PilotGuard.FilterReserved(p,followUp)&&Try(followUp)&&!consent.Waiting,
-            "a confirmed card also permits a subsequent safe automatic end");
+            "a confirmed and played card also permits a subsequent safe automatic end");
         Begin();Keep(Options());filtered=Options();
         Check(PilotGuard.FilterReserved(p,filtered)&&Try(filtered),"safe release before policy change");
         ui.Policy.Guard=false;

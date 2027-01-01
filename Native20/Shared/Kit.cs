@@ -33,6 +33,8 @@ internal sealed record Situation(Intent Intent,string Location,double? Win,Threa
     internal bool SelfHitPreview {get;init;}
     internal bool CandleCost {get;init;}
     internal bool CandleReviewing {get;init;}
+    internal ActionCost? CostPreview {get;init;}
+    internal bool SeparateLoss=>Battle && (SelfHitPreview || CandleCost || CostPreview.HasValue);
     internal bool ProtectedEvent {get;init;}
     internal int StoppedMode {get;init;}
     internal bool Rechecking {get;init;}

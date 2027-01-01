@@ -52,14 +52,19 @@ internal static class ItemRules
     // item into automatic consent to discard or walk past a reward.
     internal static string Filter(Player player,Decision d)
     {
-        string reason=null;
+        string reason=null,selfHit=null;
         for(int i=d.Choices.Count-1;i>=0;i--){
             string problem=Conflict(player,d.Choices[i],d.Kind)??FoulGuard.Block(player,d,d.Choices[i]);
             if(problem==null)continue;
+            if(d.Kind==DecisionKind.Combat && d.Choices[i] is {Kind:ActionKind.UsePotion,A:FoulPotion})
+                selfHit=problem;
             reason=problem;
             d.Choices.RemoveAt(i);
         }
         if(reason==null)return null;
+        // Removing a dangerous potion is not permission for the adapter
+        // to take its only remaining option (notably EndTurn) automatically.
+        if(selfHit!=null && CandleGuard.NeedsReview(d))return selfHit;
         return d.Choices.All(c=>c.Kind is ActionKind.DiscardPotion or ActionKind.Leave)?reason:null;
     }
 }

@@ -52,8 +52,10 @@ internal sealed partial class Bridge
         if(AdvisorCompat.Events?.Fixed is Choice safe)return safe;
         if(Value(controller,"pending")!=null)return null;
         var choice=Value(Value(controller,"visuals"),"previous") as Choice;
-        if(Solo && InCombat && choice?.Kind==ActionKind.PlayCard && RunSession.State!=null &&
-           CandleGuard.Fatal(RunSession.TryAdvicePlayer(RunSession.State),choice))return null;
+        if(Solo && InCombat && choice?.Kind is ActionKind.PlayCard or ActionKind.UsePotion && RunSession.State!=null){
+            var p=RunSession.TryAdvicePlayer(RunSession.State);
+            if(CandleGuard.Fatal(p,choice) || FoulGuard.Fatal(p,choice))return null;
+        }
         if(PilotGuard.KeepingPotions && choice?.Kind is ActionKind.UsePotion or ActionKind.DiscardPotion)return null;
         return AdvisorCompat.Events?.Blocks(choice)==true || EventSafety.Forbidden(choice) || ObsoleteBottle(choice)?null:choice;
     }

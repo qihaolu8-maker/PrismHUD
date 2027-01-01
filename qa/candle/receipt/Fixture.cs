@@ -24,7 +24,7 @@ namespace MegaCrit.Sts2.Core.Entities.Cards {
     }
 }
 namespace MegaCrit.Sts2.Core.Entities.Players {
-    class Player {
+    partial class Player {
         public Player Creature=>this;
         public int CurrentHp=1,Block=3;
         public Player PlayerCombatState=>this;
@@ -52,10 +52,12 @@ namespace MegaCrit.Sts2.Core.Runs {
 }
 namespace MegaCrit.Sts2.Core.Nodes.Rooms {class NCombatRoom {}}
 namespace Sts2Headless {
-    enum ActionKind {PlayCard,SelectCard,DiscardPotion,UsePotion,EndTurn}
-    enum DecisionKind {Combat,CardSelect}
-    record Choice(ActionKind Kind,object A,string Label);
-    record Decision(List<Choice> Choices,DecisionKind Kind=DecisionKind.Combat);
+    enum ActionKind {PlayCard,SelectCard,DiscardPotion,UsePotion,EndTurn,Leave,RestOption,Buy,TakeReward}
+    enum DecisionKind {Combat,CardSelect,Rewards,Shop}
+    record Choice(ActionKind Kind,object A,string Label,object B=null);
+    record Decision(List<Choice> Choices,DecisionKind Kind=DecisionKind.Combat){
+        internal List<(object,Zone,int)> Shown=[];
+    }
     static class RunSession {
         internal static readonly Player State=new();
         internal static Player TryAdvicePlayer(Player p)=>p;
@@ -64,6 +66,7 @@ namespace Sts2Headless {
 namespace PrismHUD {
     internal static class PilotGuard {
         public static readonly PilotWatch Watch=new();
+        public static readonly Consent Confirmation=new();
         public static object Scene=new NCombatRoom();
         public static int Turn=3;
         public static ReadPoint Sample(Player p)=>new(Scene,p,p,Turn,false);

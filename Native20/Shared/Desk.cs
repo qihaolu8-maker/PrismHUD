@@ -97,7 +97,8 @@ internal sealed partial class Skin
         d.Path(accent,1.6f,new(493,503),new(507,511),new(521,503));
         d.Path(accent+"73",1.6f,new(493,510),new(507,518),new(521,510));
         bool combat=s.Battle && s.ForecastEnabled;
-        string label=blitz?"选择方式":s.Intent==Intent.Shop?"持有金币":combat?"本回合估损":"当前界面";
+        string label=blitz?"选择方式":s.Intent==Intent.Shop?"持有金币":
+            combat?s.SeparateLoss?"敌袭估损":"本回合估损":"当前界面";
         string value=blitz?"手动选择":s.Intent==Intent.Shop?s.Gold.ToString():combat?
             s.Hit.Complete?s.Hit.LossText+" 生命":s.Hit.Caption:s.ProtectedEvent?"审判":s.Location;
         bool loss=combat && s.Hit.Loss>0;
@@ -214,17 +215,22 @@ internal sealed partial class Skin
         d.L(348,620,1250,620,"294457");
         bool blitz=s.Intent==Intent.Blitz;
         string headline=s.Guarded?"由保护规则接管判断":s.ContextHint.Length>0?s.ContextHint:
+            s.SeparateLoss?s.CostPreview?.Line??"敌袭估损未计入自伤":
             blitz?"按规则比较，离店后手动恢复接管":s.Intent==Intent.Shop&&s.Price.HasValue?$"推荐商品购入后余 {s.Gold-s.Price.Value} 金币":
             s.Intent==Intent.Grid?"悬停读牌时，优先保留卡面":!s.Battle||!s.ForecastEnabled?s.Location:s.Hit.Complete?
             $"来袭 {s.Hit.Damage}   ·   格挡 {s.Hit.Block}   ·   生命 {s.Hit.HP} → {s.Hit.Remaining}":"意图不完整，暂不预测";
-        bool alert=s.Guarded || s.Notice.Length>0 || s.Limit.Length>0;
+        bool alert=s.Guarded || s.Notice.Length>0 || s.Limit.Length>0 || s.SeparateLoss;
         Icon(s.Limit.Length>0?Glyph.Lock:s.Guarded?Mark(s):alert?Glyph.Warning:Glyph.Focus,new(367,663),alert?Sun:Key);
         string help=s.Guarded?"请选择安全选项，接管时需手动核对。":blitz?"规则分不是模型概率。":"动作概率表示选择倾向，不是选完后的胜率。";
         if(!s.Guarded && s.Notice.Length==0 && s.Journey is { } plan){
             if(!alert)headline=plan.Market?"当前建议 · "+MainLine(s):plan.Reason;
             help=(plan.Ask?"接管需确认":"仅供比较")+"   ·   原模型："+plan.Model;
         }
-        d.T(headline,392,663,425,18,alert?Sun:Snow,Face,-1);
+        if(!s.Guarded && s.SeparateLoss){
+            if(s.CostPreview is { } action && action.Line!=headline)help=action.Line;
+            else help="敌袭估损按行动前格挡计算，不包含本次自伤。";
+        }
+        d.T(headline,392,663,425,18,s.CostPreview is {Risk:true} cost && cost.Line==headline?Coral:alert?Sun:Snow,Face,-1);
         d.T(help,392,692,425,14,Faint,Typeface.UI,-1);
         void Keycap(R r,string key,string label,bool enabled,bool over,bool main){
             string fill=!enabled?"0D2030":main?Key:over?Key+"2A":"133043";

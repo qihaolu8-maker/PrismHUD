@@ -16,6 +16,14 @@ internal static class FoulGuard
 {
     internal const string Duplicate="药槽已满，剩下的污浊药水与已有药水重复";
     const string NoGold="无法获得金币，不建议向商人投掷污浊药水";
+    internal const string Stop="污浊药水 · 按基础伤害可能致命，已排除";
+
+    static bool AtRisk(Player p,decimal damage)=>damage>=p.Creature.CurrentHp+(decimal)p.Creature.Block;
+
+    // Rendering must not re-run the potion's custom usability hook.
+    internal static bool Fatal(Player p,Choice action)=>
+        action is {Kind:ActionKind.UsePotion,A:FoulPotion {TargetType:TargetType.AllEnemies} item} &&
+        p?.Creature is {CurrentHp:>0} && ReferenceEquals(item.Owner,p) && AtRisk(p,item.DynamicVars.Damage.BaseValue);
 
     // At capacity the adapter moves the pending bottles out of Choices into
     // Shown. Never trade away another bottle just to avoid a same-kind swap.
@@ -44,7 +52,7 @@ internal static class FoulGuard
            player.Creature.CombatState!=null){
             decimal damage=item.DynamicVars.Damage.BaseValue;
             if(damage<=0)return "无法核实污浊药水的自伤";
-            if(damage>=player.Creature.CurrentHp+(decimal)player.Creature.Block)
+            if(AtRisk(player,damage))
                 return "污浊药水会波及自己，按基础伤害可能致命";
             return null;
         }

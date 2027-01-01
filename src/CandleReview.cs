@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Godot;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using Sts2Headless;
 
@@ -10,7 +12,7 @@ namespace PrismHUD;
 internal sealed partial class Bridge
 {
     ReadPoint candleAt;
-    bool candleManual;
+    bool candleManual,blockedBottle;
     Action clearCandle;
     object candleVisuals;
     internal bool CandleCost,CandleReviewing;
@@ -19,7 +21,7 @@ internal sealed partial class Bridge
         candleVisuals=Value(controller,"visuals");
         clearCandle=clear.CreateDelegate<Action>(candleVisuals);
     }
-    internal void ResetCandleMenu(){candleAt=default;candleManual=false;}
+    internal void ResetCandleMenu(){candleAt=default;candleManual=blockedBottle=false;}
     internal void NoteCandleMenu(ReadPoint point,bool manual){
         candleAt=point;candleManual=manual;
     }
@@ -30,15 +32,17 @@ internal sealed partial class Bridge
     {
         if(clearCandle==null || !ReferenceEquals(source,candleVisuals))return;
         try{
-            if(Value(source,"previous") is not Choice {Kind:ActionKind.PlayCard} choice ||
-               RunSession.State is not { } run || RunSession.TryAdvicePlayer(run) is not { } player ||
-               !CandleGuard.Fatal(player,choice))return;
+            if(Value(source,"previous") is not Choice {Kind:ActionKind.PlayCard or ActionKind.UsePotion} choice ||
+               RunSession.State is not { } run || RunSession.TryAdvicePlayer(run) is not { } player)return;
+            bool bottle=FoulGuard.Fatal(player,choice);
+            if(!bottle && !CandleGuard.Fatal(player,choice))return;
             var at=PilotGuard.Sample(player);
             if(!candleAt.Same(at))NoteCandleMenu(at,false);
+            blockedBottle=bottle;
             clearCandle();
         }catch(Exception e){
             clearCandle=null;
-            Stats.Issue("清理旧诅咒标记失败",e);
+            Stats.Issue("清理旧自伤标记失败",e);
         }
     }
 
@@ -47,20 +51,28 @@ internal sealed partial class Bridge
     bool ShowCandleReview()
     {
         if(!Solo || !InCombat || RunSession.State is not { } run ||
-           RunSession.TryAdvicePlayer(run) is not { } player || player.Creature?.CurrentHp!=1)return false;
+           RunSession.TryAdvicePlayer(run) is not { } player || player.Creature?.CurrentHp is not >0)return false;
+        // Most battles never involve a self-hit potion. Skip a second read of the
+        // advisor score receipt unless a dangerous item can actually be involved.
+        if(player.Creature.CurrentHp!=1 && !blockedBottle && !HasFoulPotion(player))return false;
         var point=PilotGuard.Sample(player);
         if(point.Screen is not NCombatRoom)return false;
         var decision=PilotGuard.Watch.Peek(point) as Decision;
         if(decision!=null && decision.Kind!=DecisionKind.Combat)return false;
         var visuals=Value(controller,"visuals");
         var raw=Value(visuals,"previous") as Choice;
-        bool obsolete=CandleGuard.Fatal(player,raw);
+        bool bottle=FoulGuard.Fatal(player,raw);
+        bool obsolete=bottle || CandleGuard.Fatal(player,raw);
         if(obsolete)DropCandleGlow(visuals);
-        bool marked=candleAt.Same(point);
-        if(!marked && !obsolete && !CandleGuard.Fatal(player,Lead) && !CandleGuard.Fatal(player,RunnerUp) &&
-           !(Value(controller,"lastKey") is object key && Value(key,"Kind") is DecisionKind.Combat &&
-             ReferenceEquals(Value(key,"Run"),run) && Value(key,"Targets") is List<Choice> targets &&
-             targets.Exists(c=>CandleGuard.Fatal(player,c))))return false;
+        bottle=bottle || FoulGuard.Fatal(player,Lead) || FoulGuard.Fatal(player,RunnerUp);
+        bool marked=candleAt.Same(point) && (blockedBottle || player.Creature.CurrentHp==1);
+        if(!marked && !obsolete && !bottle && !CandleGuard.Fatal(player,Lead) && !CandleGuard.Fatal(player,RunnerUp)){
+            if(Value(controller,"lastKey") is not object key || Value(key,"Kind") is not DecisionKind.Combat ||
+               !ReferenceEquals(Value(key,"Run"),run) || Value(key,"Targets") is not List<Choice> targets)return false;
+            bottle=targets.Exists(c=>FoulGuard.Fatal(player,c));
+            if(!bottle && !targets.Exists(c=>CandleGuard.Fatal(player,c)))return false;
+        }
+        bottle|=marked && blockedBottle;
 
         // Keep only a fresh surviving choice. The removed option's numerical
         // score must never be assigned to a different card or target.
@@ -73,15 +85,21 @@ internal sealed partial class Bridge
         CandleReviewing=pick==null;
         if(pick!=null){
             Rows.Add(new Row(Clean(pick.Label),null));
-            if(Paused.Length==0)Paused=CandleGuard.Warning;
+            if(Paused.Length==0)Paused=bottle?FoulGuard.Stop:CandleGuard.Warning;
             ReadBottleWarning(Time.GetTicksMsec());
         }else{
             ClearSequence();
             if(marked && candleManual && Signal.Light!=PilotLight.Intervention)
                 Signal=new(PilotLight.Intervention,"请手选");
             Rows.Add(new Row(marked && candleManual?"请手动决定下一步":"正在重新核对出牌",null));
-            Paused=CandleGuard.Stop;
+            Paused=bottle?FoulGuard.Stop:CandleGuard.Stop;
         }
         return true;
+    }
+
+    static bool HasFoulPotion(Player player){
+        foreach(var item in player.PotionSlots)
+            if(item is FoulPotion)return true;
+        return false;
     }
 }

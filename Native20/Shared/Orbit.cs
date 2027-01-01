@@ -196,7 +196,8 @@ internal sealed partial class Skin
                 s.Near||s.Route?Glyph.Branch:Glyph.Cards,new(x+17,my),tone,.70f);
             d.T(sub,x+31,my,bar-x-35,14,tone,Face,-1);
             d.L(bar,my-7,bar,my+7,tone+"54");
-            d.T(message,bar+11,my,right-bar-(s.Near?92:22),15,notice?Sun:Silver,Typeface.UI,-1);
+            d.T(message,bar+11,my,right-bar-(s.Near?92:22),15,
+                s.CostPreview is {Risk:true} cost && message==cost.Line?Coral:notice?Sun:Silver,Typeface.UI,-1);
             yy+=h;
         }
         if(!dock)return;
@@ -219,8 +220,8 @@ internal sealed partial class Skin
         d.T(first,x+3,mid,col-6,14,Ice);
         d.T($"能量 {hit.Energy}",x+col+3,mid,col-6,15,Sun);
         d.T("来袭 "+hit.Damage,x+col*2+3,mid,col-6,15,!hit.Complete?Sun:hit.Incoming>0?"FFB484":Snow);
-        d.T($"格挡 {hit.Block}",x+col*3+3,mid,col-6,15,"A7DFFF");
-        d.T((s.CandleCost?"敌袭估损 ":"估损 ")+hit.LossText,x+col*4+3,mid,col-6,15,!hit.Complete?Sun:hit.Loss>0?Coral:Key);
+        d.T((s.SeparateLoss?"原格挡 ":"格挡 ")+hit.Block,x+col*3+3,mid,col-6,15,"A7DFFF");
+        d.T((s.SeparateLoss?"敌袭估损 ":"估损 ")+hit.LossText,x+col*4+3,mid,col-6,15,!hit.Complete?Sun:hit.Loss>0?Coral:Key);
     }
 
     // Draw the button only when its corresponding live input region is armed.
@@ -258,19 +259,24 @@ internal sealed partial class Skin
             s.Signal.Light==PilotLight.Driving?s.Mode+" 接管中":s.Signal.Text;
         string color=paused?Coral:s.Rechecking?Sun:s.Signal.Color;
         d.Circle(new(cut+13,mid),5.5f,color+"27");d.Circle(new(cut+13,mid),3,color);
-        float stateWidth=small?71:90;
-        d.T(state,cut+23,mid,stateWidth,14,color,Typeface.Bold,-1);
+        // The short rail already marks the active F7/F8 key. Reuse its
+        // redundant status caption, but never the pause or consent region.
+        bool iconOnly=small && s.CostPreview.HasValue && !paused && !s.Rechecking &&
+            s.Signal.Light is PilotLight.Ready or PilotLight.Driving;
+        float stateWidth=iconOnly?0:small?71:90;
+        if(!iconOnly)d.T(state,cut+23,mid,stateWidth,14,color,Typeface.Bold,-1);
         string detail;
         if(s.Loading)detail=s.LoadMs>=5000?"正在初始化":"请稍候";
         else if(s.InferenceMs>=300 && !s.Guarded)detail=$"推理 {s.InferenceMs/1000d:0.0} 秒";
         else if(s.Intent==Intent.Shop && s.Price is int cost && cost<=s.Gold)detail=$"买后剩 {s.Gold-cost} 金";
-        else if((s.SelfHitPreview || s.CandleCost) && s.ForecastEnabled)detail="估损未计自伤";
+        else if(s.CostPreview is { } immediate)detail=small&&!iconOnly?"":immediate.Compact;
+        else if(s.SeparateLoss && s.ForecastEnabled)detail="估损未计自伤";
         else if(s.Battle && s.ForecastEnabled && s.Hit.PlayerTurn)
             detail=s.Hit.Remaining is int left?$"生命 {s.Hit.HP} → {left}":$"生命 {s.Hit.HP} → ?";
         else if(!s.Guarded && s.TopWin && s.Win.HasValue)detail="胜率 "+Situation.P(s.Win);
         else detail=s.Latency=="未采集"?"":s.Latency;
         float start=cut+24+stateWidth;
         d.T(detail,start,mid,x+w-start-9,14,s.Intent==Intent.Shop?Sun:
-            s.EndRisk?Coral:Silver,Typeface.Bold,1);
+            s.EndRisk||s.CostPreview is {Risk:true}?Coral:s.CostPreview.HasValue?Sun:Silver,Typeface.Bold,1);
     }
 }

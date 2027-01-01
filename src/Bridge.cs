@@ -14,7 +14,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 
-[assembly: AssemblyVersion("4.1.1.0")]
+[assembly: AssemblyVersion("4.2.0.0")]
 namespace PrismHUD;
 
 [ModInitializer(nameof(Init))]
@@ -345,8 +345,11 @@ internal sealed partial class Bridge
         }
     }
 
+    internal ActionCost? CostPreview {get;private set;}
+
     internal void Read()
     {
+        CostPreview=null;
         CandleCost=CandleReviewing=false;
         PlanHint="";
         bool hadJourney=Journey!=null;
@@ -421,7 +424,7 @@ internal sealed partial class Bridge
             Lead=RunnerUp=null;
             InCombat=false;
             Win=null;ShowWin=false;Paused="";
-            Context=Shop!=null?"极速商店":Bloom?.Site??(AdvisorCompat.IsBoss?"Boss 遗物宝箱":SupplyScene() switch{
+            Context=Shop!=null?"极速商店":Bloom?.Site??(combatRoom!=null?"战斗 · 手动":AdvisorCompat.IsBoss?"Boss 遗物宝箱":SupplyScene() switch{
                 Sts2Headless.DecisionKind.Shop=>"商店 · 手动",Sts2Headless.DecisionKind.Rewards=>"奖励 · 手动",_=>"特殊奖励"});
             Family=Shop!=null?"BLITZ":Guide!=null?"RULES":"MANUAL";
             Rows.Clear();
@@ -439,7 +442,8 @@ internal sealed partial class Bridge
         if(Solo && InCombat &&
            CurrentAdvice() is {Kind:Sts2Headless.ActionKind.PlayCard,A:CardModel card} && PlayableEnergy.Candle(card)){
             CandleCost=true;
-            if(Paused.Length==0)Paused="蓝蜡烛 · 打出诅咒另受 1 点不可格挡伤害";
+            ReadCostPreview();
+            if(Paused.Length==0)Paused=CostPreview?.Line??"蓝蜡烛 · 打出诅咒另受 1 点不可格挡伤害";
         }
         if(Full && AdvisorCompat.Reviewing)Paused="正在复核遗物 · 可按 "+Keys[0]+" 停止接管";
         if(Solo && InCombat && Paused.Length==0 && !AwaitingScreen)Paused=RetryCaption(now);
@@ -450,7 +454,11 @@ internal sealed partial class Bridge
         Context=family>0?text[..family].Trim():text;
         if(AdvisorCompat.IsBoss && (Context.Contains("宝箱") || Context.Contains("Treasure"))) Context="Boss 遗物宝箱";
         if(ShowEventRule()){scoresSeen=null;previous=previousOthers=null;return;}
-        if(ShowCandleReview())return;
+        if(ShowCandleReview()){
+            if(CandleReviewing)CostPreview=null;
+            else ReadCostPreview();
+            return;
+        }
         if(ShowPulse())return;
         if(PilotGuard.KeepingPotions && (Thinking || AwaitingScreen ||
            Value(Value(controller,"visuals"),"previous") is Sts2Headless.Choice {
@@ -484,6 +492,7 @@ internal sealed partial class Bridge
             }
         }
         ReadBottleWarning(now);
+        if(SelfHitPreview)ReadCostPreview();
         if(ReferenceEquals(scoresSeen,scores) && previous==primary && previousOthers==alternatives) return;
         Collect(primary,alternatives,scores);
         previous=primary;
@@ -491,5 +500,13 @@ internal sealed partial class Bridge
         scoresSeen=scores;
         if(Rows[0].Probability.HasValue)
             GD.Print($"[PrismHUD] {Context} rows={Rows.Count} top={Rows[0].Probability:P1} win={Win:P1} full={Full} combat={Combat}");
+    }
+
+    void ReadCostPreview()
+    {
+        if(!Solo || !InCombat || Thinking || AwaitingScreen || PulseRefreshing ||
+           !(CandleCost || SelfHitPreview) || Sts2Headless.RunSession.State is not { } run)return;
+        CostPreview=CostProof.Read(Sts2Headless.RunSession.TryAdvicePlayer(run),Forecast,CurrentAdvice());
+        if(CostPreview is {Curse:false} cost && !PilotGuard.Confirmation.Waiting)SupplyNote=cost.Line;
     }
 }

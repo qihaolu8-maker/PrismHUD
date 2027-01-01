@@ -17,6 +17,7 @@ $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(
             $source=$source.Replace('using MegaCrit.Sts2.Core.Nodes.Potions;','')
         }elseif($name -eq 'RespawnProbe.cs'){
             # Add gate-only target fields to the shared fake in memory.
+            $source=$source.Replace('public class CombatManager {','public partial class CombatManager {')
             $source=$source.Replace('public class Creature {','public partial class Creature {')
             $source=$source.Replace('public CombatManager CombatState=>CombatManager.Instance;',
                 'public CombatManager CombatState=>CombatManager.Instance.IsInProgress?CombatManager.Instance:null;')

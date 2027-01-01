@@ -72,6 +72,33 @@ namespace MegaCrit.Sts2.Core.Entities.Cards {
 namespace MegaCrit.Sts2.Core.Entities.Creatures {
     public partial class Creature {public bool IsEnemy,IsHittable;}
 }
+namespace MegaCrit.Sts2.Core.Combat {
+    public partial class CombatManager {
+        internal History.Log History=new();
+    }
+}
+namespace MegaCrit.Sts2.Core.Combat.History {
+    internal class CombatHistoryEntry {
+        internal bool Current=true;
+        internal bool HappenedThisTurn(CombatManager state)=>Current && ReferenceEquals(state,CombatManager.Instance);
+    }
+    internal class Log:IReadOnlyList<CombatHistoryEntry> {
+        internal readonly List<CombatHistoryEntry> Items=new();
+        internal int Reads;
+        internal bool Missing;
+        internal IEnumerable<CombatHistoryEntry> Entries=>Missing?null:this;
+        public int Count=>Items.Count;
+        public CombatHistoryEntry this[int i]{get{Reads++;return Items[i];}}
+        public IEnumerator<CombatHistoryEntry> GetEnumerator()=>throw new Exception("do not enumerate old history");
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
+}
+namespace MegaCrit.Sts2.Core.Combat.History.Entries {
+    internal record Played(Player Player,object Card,object Target,bool IsAutoPlay=false,bool IsFirstInSeries=true);
+    internal class CardPlayStartedEntry(Played play):CombatHistoryEntry {
+        internal Played CardPlay=>play;
+    }
+}
 namespace MegaCrit.Sts2.Core.Entities.Potions {
     internal enum PotionUsage {None,CombatOnly,AnyTime,Automatic}
 }

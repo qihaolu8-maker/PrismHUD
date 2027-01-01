@@ -1,9 +1,9 @@
 {
   "id": "PrismHUD",
-  "name": "棱镜 4.1.1 · 蓝蜡烛濒死保护",
+  "name": "棱镜 4.2.0 · 战斗代价预览",
   "author": "Prism HUD",
-  "description": "仅剩 1 点生命时，战斗建议会排除蓝蜡烛自伤的诅咒，清理过期高光并复核自动提交。选牌与移除不受影响。",
-  "version": "4.1.1",
+  "description": "战术条分开显示蓝蜡烛或污浊药水的即时自伤与敌袭估损，避免过滤危险动作后自动过回合。",
+  "version": "4.2.0",
   "min_game_version": "0.115.0",
   "has_dll": true,
   "has_pck": false,

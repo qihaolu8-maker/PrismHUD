@@ -8,6 +8,27 @@ namespace PrismHUD;
 
 // No game references: these decisions can be replayed without a running client.
 internal enum Danger { Waiting, Unknown, Covered, Exposed, Heavy, Lethal }
+
+// Immediate, base-value cost only. This is not an end-turn simulation:
+// the bottle can change both the player's block and the attacking enemies.
+internal readonly record struct ActionCost(int Before,int After,int Spent,bool Curse)
+{
+    internal bool Risk=>After<=1;
+    internal string Compact=>$"自伤后约 {After} 血";
+    internal string Line=>Curse?$"蓝蜡烛 · 无视格挡 · 生命约 {Before} → {After}":
+        $"污浊 · 耗 {Spent} 挡 · 生命约 {Before} → {After}";
+
+    internal static ActionCost? Candle(int hp,int block)=>hp>0 && block>=0?
+        new(hp,hp-1,0,true):null;
+    internal static ActionCost? Foul(int hp,int block,decimal damage)
+    {
+        // Do not guess the game's rounding for a modded fractional amount.
+        if(hp<=0 || block<0 || damage<=0 || damage>int.MaxValue || damage!=decimal.Truncate(damage))return null;
+        int spent=Math.Min(block,(int)damage);
+        return new(hp,Math.Max(0,hp-((int)damage-spent)),spent,false);
+    }
+}
+
 internal readonly record struct Threat(int HP,int MaxHP,int Block,int Energy,int Incoming,
     int EnemyCount,int Attacks,int Unreadable,bool PlayerTurn)
 {

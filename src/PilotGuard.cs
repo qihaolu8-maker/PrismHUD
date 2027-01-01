@@ -5,6 +5,8 @@ using System.Reflection;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Combat.History;
+using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
@@ -43,7 +45,47 @@ internal static class PilotGuard
     // player and combat turn, not to the hand UI (which may open a subview).
     sealed record Reserve(ReadPoint Start,object Battle,object Hand,bool Full,Decision Rejected)
     {
-        internal bool PassedCard;
+        // Allow runs BEFORE the adapter tries to play a card. An admission,
+        // including one approved by the user, is not an execution receipt.
+        sealed record Mark(IReadOnlyList<CombatHistoryEntry> Rows,int Count,CombatHistoryEntry Tail,
+            object Card,object Target,bool Confirmed=false);
+        Mark pending;
+
+        internal void Admit(Player player,Choice action)
+        {
+            if(ObservedPlay(player) || !Playing(player) ||
+               action.A is not MegaCrit.Sts2.Core.Models.CardModel card || !ReferenceEquals(card.Owner,player) ||
+               CombatManager.Instance is not {History.Entries:IReadOnlyList<CombatHistoryEntry> rows})return;
+            pending=new(rows,rows.Count,rows.Count==0?null:rows[^1],card,action.B);
+        }
+
+        internal bool ObservedPlay(Player player)
+        {
+            if(pending is not { } mark)return false;
+            // Consume the unproven attempt once. A late event must not
+            // silently release an already requested end-turn confirmation.
+            pending=null;
+            var state=player.Creature.CombatState;
+            if(!Playing(player) || !ReferenceEquals(state,Battle) ||
+               CombatManager.Instance is not {History.Entries:IReadOnlyList<CombatHistoryEntry> rows} ||
+               !ReferenceEquals(rows,mark.Rows) || rows.Count<mark.Count ||
+               mark.Count>0 && !ReferenceEquals(rows[mark.Count-1],mark.Tail))return false;
+            if(mark.Confirmed){
+                if(!mark.Tail.HappenedThisTurn(state))return false;
+                pending=mark;
+                return true;
+            }
+            for(int i=mark.Count;i<rows.Count;i++){
+                if(rows[i] is not CardPlayStartedEntry entry ||
+                   entry.CardPlay is not {IsAutoPlay:false,IsFirstInSeries:true} play ||
+                   !ReferenceEquals(play.Player,player))continue;
+                if(!entry.HappenedThisTurn(state) || !ReferenceEquals(play.Card,mark.Card) ||
+                   !ReferenceEquals(play.Target,mark.Target))return false;
+                pending=mark with{Count=i+1,Tail=entry,Confirmed=true};
+                return true;
+            }
+            return false;
+        }
     }
     static Reserve reserve;
     internal static bool KeepingPotions=>reserve!=null;
@@ -387,7 +429,7 @@ internal static class PilotGuard
             if(!Confirmation.Waiting && ui.Policy.WaitForIntent(live,now,Current,__0,RunSession.State?.CurrentRoom))
                 return false;
             var rule=ui.Policy.Effective(which.Value,end,live);
-            bool askEnd=holding && end && !reserve.PassedCard;
+            bool askEnd=holding && end && !reserve.ObservedPlay(__0);
             if(askEnd && rule==Rule.Auto)rule=Rule.Ask;
             string caution=FoulGuard.Caution(__0,action);
             if(caution==null && !rescue && ui.Solo && ui.Policy.Guard && rule!=Rule.Manual &&
@@ -412,7 +454,7 @@ internal static class PilotGuard
                     if(!ui.PulsePermit(__0,__1,action))return false;
                     if(original!=__2 || end && live.PracticeTurns>0)
                         ui.Journal.Note("自动放行",ui.DescribeGate(__0,__1,original,__2,kind,live));
-                    if(holding && action.Kind==ActionKind.PlayCard)reserve.PassedCard=true;
+                    if(holding && action.Kind==ActionKind.PlayCard)reserve.Admit(__0,action);
                     Watch.Issued(__1,frame);return true;
                 }
                 Halt("待确认动作已改变，已暂停");return false;
@@ -432,7 +474,7 @@ internal static class PilotGuard
             if(!Confirmation.Request(stamp,stamp.Prompt(kind,Bridge.Clean(action.Label)),Time.GetTicksMsec()))return false;
             ui.ResetPulse();
             ui.Journal.Note("确认放行",stamp.Brief);
-            if(holding && action.Kind==ActionKind.PlayCard)reserve.PassedCard=true;
+            if(holding && action.Kind==ActionKind.PlayCard)reserve.Admit(__0,action);
             Watch.Issued(__1,frame);
             return true;
         }
